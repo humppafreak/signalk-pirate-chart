@@ -49,7 +49,9 @@ export const SYMBOLS: readonly SymbolDef[] = [
   override({ id: 'route-end', uuid: '388b6f84-4e57-4c82-95e8-ccbc50bcd173', name: 'X marks the spot (route end)', description: 'A big red X marks the end of a route.' },
     'fantasy', ['map-marker'], ROUTE.size, ROUTE.scale, MIDDLE),
   override({ id: 'vessel-self', uuid: 'f58aa907-4dfb-4de8-8e14-d1f4d3c4d575', name: "Captain's ship", description: 'Your own vessel as the flagship.' },
-    'fantasy', ['map-marker'], [20, 46], 0.9, [10, 23]),
+    // The hull runs down the left edge with the sails spread to starboard, so
+    // the anchor (position and rotation pivot) sits mid-hull, not mid-image.
+    'fantasy', ['map-marker'], [20, 46], 0.9, [3, 27]),
   override({ id: 'waypoint', uuid: 'd875be9f-a606-4658-8458-d233aec74f87', name: 'Dagger (waypoint)', description: 'A dagger stuck in the map marks a waypoint.' },
     'fantasy', ['waypoint'], [24, 24], 1, [12, 24]),
   override({ id: 'anchorage', uuid: '32a489b7-b6d3-48bd-bd9d-401bfa3ca1b9', name: "Fisherman's anchor (anchorage)", description: "An old fisherman's anchor marks an anchorage." },
