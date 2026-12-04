@@ -1,3 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="37" height="37" viewBox="0 0 74 74">
-<g stroke-linecap="round"><path d="M12 42 L62 66 M62 42 L12 66" stroke="#3a2412" stroke-width="9"/><path d="M12 42 L62 66 M62 42 L12 66" stroke="#f0ead6" stroke-width="5.5"/></g><path d="M37 8 C51 8 56 18 55 28 C54 36 50 38 47 40 V48 H27 V40 C24 38 20 36 19 28 C18 18 23 8 37 8 Z" fill="#f0ead6" stroke="#3a2412" stroke-width="2"/><circle cx="30" cy="28" r="5.5" fill="#2b1d12"/><circle cx="44" cy="28" r="5.5" fill="#2b1d12"/><path d="M37 33 L34 39 H40 Z" fill="#2b1d12"/><path d="M31 44 V48 M37 44 V48 M43 44 V48" stroke="#3a2412" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="37" height="37" viewBox="0 0 37 37">
+  <title>Memento mori with crossed bones</title>
+  <defs><linearGradient id="ivory" x2="65%" y2="85%"><stop offset="0%" stop-color="#fff2cc"/><stop offset="38%" stop-color="#ead7b0"/><stop offset="100%" stop-color="#b39c78"/></linearGradient></defs>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M3 15.2 Q1.4 13.7 2.4 12.4 Q3.5 11.3 4.7 12.9 Q5.5 11.5 6.6 12.4 Q7.6 13.3 6.4 15 Q13 20 24 26.3 L29.7 29.2 Q31.2 29.8 32.3 29 Q34.3 28.4 34.7 30 Q35 31.5 33.3 31.9 Q34.2 33.6 32.7 34.2 Q31.4 34.5 30.6 32.8 Q29.8 31.7 27.8 30.6 Q12 21.7 4.5 17 Q2.9 16.6 2.3 16.9 Q.9 16.8 1.3 15.7 Q1.7 14.9 3 15.2Z" fill="url(#ivory)" stroke="#382b22" stroke-width="0.65"/>
+    <g transform="translate(37 0) scale(-1 1)"><path d="M3 15.2 Q1.4 13.7 2.4 12.4 Q3.5 11.3 4.7 12.9 Q5.5 11.5 6.6 12.4 Q7.6 13.3 6.4 15 Q13 20 24 26.3 L29.7 29.2 Q31.2 29.8 32.3 29 Q34.3 28.4 34.7 30 Q35 31.5 33.3 31.9 Q34.2 33.6 32.7 34.2 Q31.4 34.5 30.6 32.8 Q29.8 31.7 27.8 30.6 Q12 21.7 4.5 17 Q2.9 16.6 2.3 16.9 Q.9 16.8 1.3 15.7 Q1.7 14.9 3 15.2Z" fill="url(#ivory)" stroke="#382b22" stroke-width="0.65"/></g>
+    <path d="M12.4 18.9 Q10.8 16.7 10.1 14.4 C8.7 9.8 10.7 5.1 15.1 3.5 C20.4 1.6 26.7 3.8 28 8.6 Q29.3 12.8 27.1 16.2 L26.6 18.9 Q26.2 21 23.7 21.3 L22.8 25.6 Q20.7 27.2 17.5 27 L14.6 25.7 13.8 21.5 Q11.8 21.1 12.4 18.9Z" fill="url(#ivory)" stroke="#382b22" stroke-width="0.65"/>
+    <path d="M25.2 6.4 Q28 9.7 26.7 13.6 L25.3 15 26 17.3 24 19.2 22.1 19.5 23.6 16.6 23 14.4 Q25.2 11.7 25.2 6.4Z" fill="#b7a07c" stroke="none" stroke-width="0.65"/>
+    <path d="M11.9 14.2 Q13.1 12.6 16.9 14.4 Q17.1 17.6 14.9 18.2 Q12.2 18.5 11.9 14.2Z M19.5 14.3 Q22.8 11.7 24.8 12.9 Q25.4 16.5 22.1 17.5 Q19.7 18.3 19.5 14.3Z M17.7 17.6 l-1.5 3.1 1.4 .2 .6 -.7 .7 .7 1.2 -.5 -1.6 -2.9Z" fill="#3a322a" stroke="#382b22" stroke-width="0.35"/>
+    <path d="M12.8 19.5 q1.8 1.4 3 1.2 M21.4 20 q2.6 -.6 3.3 -2 M14.7 22.6 Q18.4 24.7 22.8 21.8 M16 23.4 l.4 1.9 m1.2 -1.6 .2 2 m1.3 -2 .1 1.9 m1.3 -2.2 -.1 1.8 m1.3 -2.3 -.2 1.7" fill="none" stroke="#382b22" stroke-width="0.42"/>
+    <path d="M13 7.8 Q15 4.6 19.2 4.7 M20.8 4.2 l-.7 2 .7 .4 -1.4 1.7 M25.7 9 l-1 2 m1.6 -.6 -1 1.7 M12 10 l.8 -1.5 M6.4 15.9 l3.3 2.1 M26.2 27.9 l3.6 2 M8.5 30.8 l3.1 -1.9" fill="none" stroke="#897456" stroke-width="0.38"/>
+  </g>
 </svg>
