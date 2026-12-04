@@ -1,3 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
-<rect x="21" y="3" width="22" height="58" rx="10" fill="#6b4423" stroke="#3a2412" stroke-width="2"/><circle cx="27.5" cy="22" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="27.5" cy="22" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="36.5" cy="22" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="36.5" cy="22" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="27.5" cy="30" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="27.5" cy="30" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="36.5" cy="30" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="36.5" cy="30" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="27.5" cy="38" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="27.5" cy="38" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="36.5" cy="38" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="36.5" cy="38" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="27.5" cy="46" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="27.5" cy="46" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="36.5" cy="46" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="36.5" cy="46" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="27.5" cy="54" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="27.5" cy="54" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><circle cx="36.5" cy="54" r="3.6" fill="#9b6a3a" stroke="#3a2412" stroke-width="1.1"/><circle cx="36.5" cy="54" r="1.4" fill="none" stroke="#3a2412" stroke-width="0.8"/><path d="M21 13 Q32 5 43 13 L43 16 Q32 9 21 16 Z" fill="#f4ead0" stroke="#3a2412" stroke-width="1.4" stroke-linejoin="round"/><circle cx="32" cy="11" r="2" fill="#3a2412"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="cloth" x1="0" y1="0" x2=".4" y2="1">
+      <stop stop-color="#fff2ca"/><stop offset=".56" stop-color="#e8d4a2"/><stop offset=".89" stop-color="#c6ae7d"/><stop offset="1" stop-color="#8c7959"/>
+    </linearGradient>
+    <linearGradient id="planks"><stop stop-color="#633926"/><stop offset=".52" stop-color="#ab7248"/><stop offset="1" stop-color="#704229"/></linearGradient>
+    <!-- Yards run across the beam. Each tier sits farther out along the mast. -->
+    <g id="sail">
+      <path d="M0 0 Q2.2 1.2 4.5 1 Q3.8 3.9 4.8 7 Q2.6 5.9 -.6 7.9 Q.9 4.2 0 0Z" fill="url(#cloth)" stroke="#443b2d" stroke-width=".48"/>
+      <path d="M.8 2.3 Q1.6 2 2.6 2.4 M.8 3.4 Q1.9 3 2.9 3.4 M.6 4.6 Q1.5 4.2 2.4 4.4" fill="none" stroke="#ad986e" stroke-width=".22"/>
+    </g>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 1 L13.2 9" fill="none" stroke="#473728" stroke-width="0.85" />
+    <path d="M15.2 4 Q20 10 20 22 Q20.5 30 15.2 30 Q6 32 7 23 L7.5 14 Q7 8 15.2 4Z" fill="url(#planks)" stroke="#423327" stroke-width="0.55" />
+    <path d="M15.2 5 Q19.8 12 19.4 22 Q19.5 29 15.7 28 Q9 24 10 15 Q10 9 15.2 5Z" fill="#bf925f" stroke="#423327" stroke-width="0.55" />
+    <path d="M8.3 13 Q6.6 29 14.8 29.4" fill="none" stroke="#e3bb75" stroke-width="0.55" />
+    <rect x="12" y="12" width="3.5" height="4.6" rx="1.2" fill="#ab6b3b" stroke="#523928" stroke-width=".55"/>
+    <path d="M12.3 13 h2.9 m-2.9 2.4 h2.9" fill="none" stroke="#614635" stroke-width="0.65" />
+    <rect x="15.8" y="12" width="3.5" height="4.6" rx="1.2" fill="#ab6b3b" stroke="#523928" stroke-width=".55"/>
+    <path d="M16.1 13 h2.9 m-2.9 2.4 h2.9" fill="none" stroke="#614635" stroke-width="0.65" />
+    <rect x="12" y="17" width="3.5" height="4.6" rx="1.2" fill="#ab6b3b" stroke="#523928" stroke-width=".55"/>
+    <path d="M12.3 18 h2.9 m-2.9 2.4 h2.9" fill="none" stroke="#614635" stroke-width="0.65" />
+    <rect x="15.8" y="17" width="3.5" height="4.6" rx="1.2" fill="#ab6b3b" stroke="#523928" stroke-width=".55"/>
+    <path d="M16.1 18 h2.9 m-2.9 2.4 h2.9" fill="none" stroke="#614635" stroke-width="0.65" />
+    <rect x="12" y="22" width="3.5" height="4.6" rx="1.2" fill="#ab6b3b" stroke="#523928" stroke-width=".55"/>
+    <path d="M12.3 23 h2.9 m-2.9 2.4 h2.9" fill="none" stroke="#614635" stroke-width="0.65" />
+    <rect x="15.8" y="22" width="3.5" height="4.6" rx="1.2" fill="#ab6b3b" stroke="#523928" stroke-width=".55"/>
+    <path d="M16.1 23 h2.9 m-2.9 2.4 h2.9" fill="none" stroke="#614635" stroke-width="0.65" />
+    <path d="M13 11.7 l12 -3" fill="none" stroke="#543d2c" stroke-width="0.72" />
+    <use href="#sail" transform="translate(12 6.7) scale(0.66 0.6336)"/>
+    <use href="#sail" transform="translate(15.036 7.3500000000000005) scale(0.561 0.528)"/>
+  </g>
 </svg>
