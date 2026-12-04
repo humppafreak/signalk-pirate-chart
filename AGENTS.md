@@ -1,0 +1,75 @@
+# Agent Instructions
+
+`signalk-pirate-chart` is a Signal K server plugin + web app that generates a
+decorative, pirate-style raster chart of a user-chosen area and serves it as a
+Signal K chart. **Not for navigation.**
+
+## Read order
+
+1. `REQUIREMENTS.md`: the authoritative spec and test plan. If code and spec
+   disagree, the spec wins until it is deliberately changed.
+2. This file: layout, commands, and the rules below.
+3. `README.md`: the user-facing description only.
+
+## Repository layout
+
+```
+src/
+  index.ts            plugin entry: lifecycle, charts provider, routes
+  jobs.ts             one-at-a-time queue: download → render → atomic swap
+  store.ts            chart-set persistence (one dir per chart set)
+  mbtiles.ts          MBTiles read/write (node:sqlite)
+  mvt.ts              minimal vector-tile decoder (dependency-free, CommonJS)
+  shared/grid.ts      tile math, snapping, budget: imported by server AND web app
+  shared/types.ts     ChartSet and API types shared with the web app
+  source/openfreemap.ts  the downloader; enforces the source's terms
+  render/             renderer: geometry, noise, sprites, labels, fonts, worker pool
+web/                  web app (plain TS + Leaflet, built by Vite)
+assets/               app icon + bundled OFL fonts
+test/                 node --test suites; test/fixtures holds real OpenMapTiles data
+tools/                dev tools: make-fixture.ts, preview.ts (render a mosaic)
+public/, plugin/      build output (gitignored)
+```
+
+## Build / test / run
+
+- `npm run build`: server (`tsc` → `plugin/`) and web app (Vite → `public/`).
+- `npm test`: builds, typechecks the web app, compiles tests to `.test-build/`,
+  runs `node --test`. Renderer tests use `test/fixtures/big-pine-z12.mbtiles`.
+- `npm run dev`: the web app on Vite with `/plugins` proxied to `SK_URL`
+  (default `http://localhost:3000`).
+- Preview a render without a server: `npx tsc -p tsconfig.test.json && node
+  .test-build/tools/preview.js test/fixtures/big-pine-z12.mbtiles 12 out.png`.
+- Run in a server: link the checkout into the server's `node_modules` and
+  restart it. The plugin is enabled by default.
+
+## Engineering rules (must not be broken)
+
+1. **Seamless tiles.** Every random or noisy decision (texture, coastline
+   wobble, decoration placement, label collision) is a function of world-pixel
+   position, zoom and the chart set's seed, never of the tile being rendered.
+   Tiles are drawn on a padded canvas and cropped. Any change to the renderer
+   keeps the seam test green.
+2. **Source terms.** OpenFreeMap tiles are fetched only inside a user-started
+   download: at most 3,000 tiles and 50 MB per download, at most 4 requests in
+   flight, with the plugin's unique User-Agent. Never prefetch, never fetch
+   outside a chart set's computed tile list, and keep retries bounded (today:
+   two per tile, for 5xx/429/network failures only).
+3. **One grid module.** Snapping and budget math live only in
+   `src/shared/grid.ts`; the web app and the server import the same code.
+   The server re-validates every create.
+4. **Never render on the event loop.** Rendering runs in worker threads.
+5. **Not for navigation** stays in the chart description, attribution, and
+   web app. Don't remove or soften it.
+6. **Atomic replacement.** A re-render writes a temp MBTiles and renames it;
+   a chart in use never serves a mix.
+7. **Attribution** (OpenMapTiles, OpenStreetMap contributors, OpenFreeMap)
+   travels with every chart: resource metadata and MBTiles metadata.
+8. **Bundled fonts only.** No system fonts; every font ships with its licence.
+
+## Conventions
+
+- PR titles: `type(scope): imperative description` (e.g.
+  `feat(render): add compass roses`). One logical change per PR.
+- Never bump the version in a feature PR.
+- Keep these docs standalone: no references to any developer's local folders.

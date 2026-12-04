@@ -1,0 +1,7 @@
+{
+  "//": "Compiles src and the tests to CommonJS for node --test. Output is throwaway.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": ".test-build", "rootDir": "." },
+  "include": ["src/**/*.ts", "test/**/*.ts", "tools/**/*.ts"],
+  "exclude": ["node_modules", "plugin", "public", "web"]
+}

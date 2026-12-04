@@ -1,0 +1,398 @@
+# Requirements: signalk-pirate-chart
+
+> **Status: approved spec (2026-12-04).** Section 0 records the design decisions.
+
+## 0. Design decisions
+
+All four were decided on 2026-12-04; the rest of this document follows them.
+
+| # | Decision | Decided | Alternative considered |
+|---|---|---|---|
+| D1 | Where land and name data comes from | **DECIDED 2026-12-04: per-area download of OpenFreeMap vector tiles** (§5) | One-time global OSM land-polygon download (~900 MB zip → ~1.4 GB index), as signalk-noaa-sonar-charts does |
+| D2 | What the area rectangle snaps to | **DECIDED 2026-12-04: the tile grid two levels below the maximum zoom** (§4.2) | The grid of the minimum zoom: the edge is identical at every zoom, but snapping is coarse and the budget explodes (Keys 9–13: 5,631 tiles vs 2,767) |
+| D3 | How the chart is served | **DECIDED 2026-12-04: the plugin is its own `charts` resource provider** and serves tiles itself (§7) | Write MBTiles into charts-provider-simple's chart folder |
+| D4 | Output tile format | **DECIDED 2026-12-04: WebP, 256 px** (§6.6) | PNG (3× larger), or 512 px tiles (sharper on HiDPI, ~4× render time) |
+
+## 1. Purpose
+
+A Signal K server plugin with an embedded web app that generates a
+**decorative, pirate-style raster chart** of an area the user chooses, and
+serves it to any chartplotter that reads the Signal K charts resource
+(Freeboard-SK first). The chart is drawn procedurally from real geodata:
+the coastline is real, so the boat's position on the chart is right, but it
+is styled like an old treasure map: parchment, hand-inked coast, ripple
+lines, calligraphic names, sea serpents, ships and compass roses.
+
+It is for entertaining guests aboard. **It is not for navigation**, and every
+surface that names it (chart description, attribution, web app) says so.
+
+## 2. Scope of v1
+
+In scope:
+- A web app with a world map on which the user draws a rectangle (snapped
+  to the tile grid) and picks a zoom range, with a live tile budget.
+- Per-area download of source data, rendering to MBTiles in the background,
+  and serving the result as a chart.
+- Land, coastline, ripples, parchment, place names (towns, islands) and water
+  names (seas, bays, straits), all from the downloaded data.
+- **Randomly placed** pirate ships, sea monsters and compass roses in open
+  water, from a per-chart-set seed. A "Re-roll" action redraws them with a
+  new seed without downloading again.
+- Several chart sets; list, progress, cancel, re-roll, delete.
+
+Not in v1 (see §12): placement from Signal K waypoints (planned v2),
+lighthouses/reefs/depth, user-editable styles, vector output.
+
+## 3. Runtime contract
+
+- Signal K server ≥ 2.x with the v2 resources API (`registerResourceProvider`).
+- Node ≥ 22.13 (`node:sqlite` without a flag). CI matrix: 22, 24.
+- Native dependency: `@napi-rs/canvas` (Skia). Prebuilt for linux x64/arm64
+  (gnu, musl), linux armv7 (gnueabihf), macOS, Windows. No build toolchain
+  needed on the server.
+- `package.json` keywords: `signalk-node-server-plugin`, `signalk-webapp`,
+  `signalk-category-chart-plotters`.
+- `"signalk-plugin-enabled-by-default": true`: the plugin does nothing
+  until a chart set is created, and the web app needs the plugin running.
+
+## 4. Chart sets and the area selector
+
+### 4.1 Chart set
+
+A chart set is one generated chart:
+
+```jsonc
+{
+  "id": "pirate-florida-keys",          // "pirate-" + slug of name; unique
+  "name": "Florida Keys",
+  "minzoom": 9, "maxzoom": 13,          // 5 ≤ minzoom ≤ maxzoom ≤ 14
+  "snapZoom": 11,                       // max(minzoom, maxzoom − 2)
+  "tiles": { "x0": 555, "y0": 874, "x1": 568, "y1": 881 }, // tile range AT snapZoom (inclusive)
+  "bounds": [-82.4414, 24.2069, -79.9805, 25.4830],         // derived from tiles; [w,s,e,n]
+  "seed": 1733352000,                   // decoration RNG seed
+  "source": { "provider": "openfreemap", "tileUrl": "https://tiles.openfreemap.org/planet/<version>/{z}/{x}/{y}.pbf" },
+  "state": "ready",                     // queued|downloading|rendering|ready|error|cancelled
+  "progress": { "done": 2739, "total": 2739 },
+  "error": null,
+  "styleVersion": 1,                    // renderer version that produced chart.mbtiles
+  "created": "2026-12-04T22:00:00Z"
+}
+```
+
+The stored truth is the **tile range at `snapZoom`**; `bounds` is derived.
+
+### 4.2 Snapping (D2)
+
+The rectangle snaps **outward** to the tile grid at
+`snapZoom = max(minzoom, maxzoom − 2)`. The UI draws that grid over the map so
+the user sees the steps; changing the zoom range re-snaps.
+
+- **Detail levels** (`snapZoom` … `maxzoom`) cover exactly the rectangle: every
+  tile nests inside the snapped area, with no partial tiles.
+- **Overview levels** (`minzoom` … `snapZoom − 1`) use the tiles that cover the
+  rectangle. They are rendered in full (their data is downloaded), so they also
+  show some of the surroundings. Zooming in, the chart's edge settles on the
+  rectangle.
+
+Why not snap at `minzoom`: a z9 tile is ~0.7° wide, so the snapped area can be
+several times the drawn one, and the detail levels multiply that. For the
+Florida Keys at 9–13, snapping at z9 gives 5,631 source tiles (over the cap);
+snapping at z11 (~0.18°, about 10 nm) gives 2,767.
+
+### 4.3 Tile budget
+
+One chart set = one user-started download. Its size is capped by the source's
+offline-download terms (§5.2): **≤ 3,000 source tiles and ≤ 50 MB**.
+
+Source tiles needed = Σ over z = minzoom…maxzoom of `(cols_z + 2) × (rows_z + 2)`
+(the tiles rendered at that zoom plus a one-tile ring, §6.2). Tiles rendered =
+Σ `cols_z × rows_z`, where at a detail level the range is the snapped range
+scaled by `2^(z − snapZoom)`, and at an overview level it is the tiles covering
+the snapped range.
+
+The selector shows both counts live (e.g. "2,739 / 3,000 source tiles · ~7 MB").
+Over budget, Create is disabled with a hint: lower the maximum zoom, shrink the
+area, or split it into several chart sets. The grid math lives in one shared
+module used by the web app and the server; the server re-validates.
+
+Examples for the Florida Keys (−82.4…−80.05, 24.3…25.45), computed:
+
+| Zooms | snapZoom | Source tiles | Rendered |
+|---|---|---|---|
+| 9–12 | 10 | 887 | 687 |
+| 9–13 | 11 | 2,767 | 2,399 |
+| 7–13 | 11 | 2,803 | 2,409 |
+| 9–14 | 12 | 9,689 | over budget: split, or max 13 |
+
+### 4.4 Web app
+
+Plain HTML + JS (no framework), Leaflet with OpenStreetMap raster tiles, like
+charts-provider-simple's area pickers.
+
+- **List view:** chart sets with state, a progress bar while downloading or
+  rendering, and actions: Re-roll, Cancel, Delete (with confirm).
+- **New chart set:** a world map with the `snapZoom` grid drawn; drag a
+  rectangle (snaps per §4.2), name, min/max zoom selectors (defaults 9 / 13),
+  budget meter (§4.3), Create.
+- Every view carries the line "Decorative chart. Not for navigation."
+- Works at phone width.
+- Mutating actions need a signed-in user with admin rights (§8). A read-only
+  user sees the list only.
+
+## 5. Source data (D1)
+
+### 5.1 Why per-area vector tiles
+
+The global OSM land-polygon file is a ~900 MB download that builds a ~1.4 GB
+index: heavy on a Pi's SD card and on marina Wi-Fi, for a chart that usually
+covers one cruising ground.
+
+OpenFreeMap serves the OpenMapTiles schema built from current OSM. Its
+`water` layer's `class: "ocean"` polygons come from the same OSM coastline
+data as the land-polygon file (same shapes, verified side by side in the
+prototype), and the same tiles carry `place` (towns, islands) and `water_name`
+(seas, bays, straits) labels. Measured for the Florida Keys, zooms 7–13: about
+**7 MB** in all. Each tile is pre-generalised for its zoom, so low zooms get
+simpler coastlines automatically. Max source zoom is 14.
+
+Risks, accepted: no SLA ("may discontinue at any time"); behind an interface
+(§5.3) so a second provider, such as the global land-polygon file or a
+self-hosted OpenMapTiles, can be added without touching the renderer.
+
+### 5.2 Terms we must follow (OpenFreeMap ToS, "Offline Downloads")
+
+- A download is started by the user (Create, or Retry after an error).
+  The plugin never fetches tiles on its own initiative.
+- **≤ 3,000 tiles and ≤ 50 MB per download.** Enforced before starting
+  (§4.3) and while running (abort past 50 MB).
+- **≤ 4 parallel requests.**
+- A **unique User-Agent**: `signalk-pirate-chart/<version> (+https://github.com/joelkoz/signalk-pirate-chart)`.
+- Attribution on every chart: "© OpenMapTiles © OpenStreetMap contributors ·
+  OpenFreeMap · Not for navigation". The rendered raster is a Produced Work
+  under ODbL; attribution is the obligation.
+- The download resolves the TileJSON (`https://tiles.openfreemap.org/planet`)
+  once and uses that versioned tile URL for every tile of the chart set.
+
+### 5.3 Source cache
+
+Downloaded tiles are kept per chart set in `source.mbtiles` (format `pbf`, the
+bytes as received). Re-roll, Retry-render and renderer upgrades re-render from
+it **offline**. A download interrupted by a restart resumes by skipping tiles
+already stored; it never re-fetches a stored tile.
+
+## 6. Rendering
+
+### 6.1 Seamlessness rule (must not be broken)
+
+Every random or noisy choice (paper texture, coastline wobble, decoration
+placement, label collision) is a function of **world-pixel position, zoom and
+the chart set's seed**, never of the tile being drawn. Each output tile is
+drawn on a padded canvas (tile + 48 px each side) and cropped, so blurs,
+strokes and sprites that cross a tile edge are identical in both tiles.
+
+### 6.2 Geometry from vector tiles
+
+For output tile (z, x, y), use source tiles (z, x±1, y±1) at the same zoom.
+That's why the download includes a one-tile ring. For each source tile:
+
+1. Take `water` features with `class == "ocean"`; ignore lakes, rivers, ponds
+   and pools in v1 (they draw as land).
+2. Clip each ring to the source tile's exact square (no buffer), so adjacent
+   source tiles never overlap. Edges lying on the square are **artificial**:
+   they are filled but never inked or rippled.
+3. Simplify (0.35 px), densify (5 px) and wobble (±1.7 px, 17 px
+   wavelength) the real coastline edges, all in world px (§6.1).
+
+Land = the canvas minus ocean. Coastline = the non-artificial ocean edges.
+
+### 6.3 Layers (bottom to top)
+
+1. Parchment: per-pixel value noise (grain, mottle, tea stains), sea slightly
+   teal.
+2. Shallow wash: blurred teal stroke along the coastline.
+3. Ripples: concentric offsets of the coastline at 4, 9, 15, 22, 30 px for
+   large coastlines, fewer for small islands, fading with distance.
+4. Land: ochre/olive noise texture, inner edge shading, inked coastline.
+5. Palms on land from z11 (sampled so they stay off the coast).
+6. Decorations (§6.4).
+7. Labels (§6.5).
+
+### 6.4 Decorations (v1: random)
+
+A grid of 420 px cells in world px per zoom. Each cell rolls from
+`hash(cell, zoom, seed)`: empty (30%), or a ship, sea serpent, or (z ≤ 10) a
+compass rose, at a hashed spot inside the cell. A candidate is kept only if
+its clearance box holds no land, no label and no other decoration, and it
+lies inside the chart set's bounds. Facing (left/right) is hashed too.
+
+### 6.5 Labels
+
+Placed once per zoom for the whole chart set (greedy by priority, padded
+boxes, no overlaps), then drawn in every tile they touch.
+
+| Source | Classes | From zoom | Style |
+|---|---|---|---|
+| `water_name` | ocean, sea | minzoom | large, letter-spaced, sepia |
+| `place` | city, town | minzoom (city) / 9 (town) | bold, with dot |
+| `water_name` | bay, strait | 11 | italic |
+| `place` | village, hamlet | 11 | regular, with dot |
+| `place` | island, islet | 11 / 13 | italic, no dot |
+
+A name repeated within 400 px at the same zoom is placed once. Text has a
+parchment halo.
+
+### 6.6 Output (D4)
+
+- 256 px tiles, **WebP** (quality 82). Measured on the Florida Keys 9–13
+  (2,249 tiles): 3–5 KB a tile, a 9 MB chart, against ~75 KB a tile and 168 MB
+  as PNG. The source cache for the same chart set is 7 MB.
+- `chart.mbtiles` with metadata: `name`, `format=webp`, `type=baselayer`,
+  `bounds`, `minzoom`, `maxzoom`, `attribution`, `description`.
+- Rows stored TMS (`2^z − 1 − y`).
+
+### 6.7 Fonts and art
+
+- Fonts bundled under `assets/fonts/` with their OFL licence files: IM Fell
+  English (names), IM Fell English SC (sea names), IM Fell DW Pica Italic
+  (islands, bays). No system fonts.
+- Sprites are vector paths in code (serpent, ship, compass rose, palm).
+
+### 6.8 Off the main thread
+
+Rendering runs in `worker_threads` (default `max(1, min(4, cpus − 1))`,
+configurable), never on the server's event loop. One chart set is processed
+at a time; others queue.
+
+## 7. Serving (D3)
+
+- The plugin registers a `charts` resource provider. `listResources` returns
+  every chart set that **has a rendered chart** (`hasChart`), including one
+  whose re-roll is still rendering: it keeps serving the previous chart until
+  the new one is swapped in.
+
+  ```jsonc
+  {
+    "identifier": "pirate-florida-keys",
+    "name": "Florida Keys (pirate)",
+    "description": "Decorative pirate-style chart. NOT FOR NAVIGATION.",
+    "type": "tilelayer", "format": "webp", "tileSize": 256, "scale": 250000,
+    "bounds": [w, s, e, n], "minzoom": 9, "maxzoom": 13,
+    "url": "/plugins/signalk-pirate-chart/charts/pirate-florida-keys/{z}/{x}/{y}",
+    "attribution": "© OpenMapTiles © OpenStreetMap contributors · OpenFreeMap · Not for navigation"
+  }
+  ```
+- `setResource` / `deleteResource` reject: chart sets are managed in the web app.
+- Tile route: reads from `chart.mbtiles`, `Content-Type: image/webp`,
+  `Cache-Control: public, max-age=86400`; 404 outside the range.
+- **Access.** The server makes every `/plugins/*` route admin-only unless the
+  plugin declares otherwise. The read routes (tiles, list, one chart set) are
+  registered through `router.access('readonly')` (server 2.38+), so plotters
+  signed in as non-admin users can load tiles. On older servers without
+  `access()`, they stay admin-only.
+- A re-roll replaces `chart.mbtiles` atomically (render to a temp file,
+  rename), so a chart in use never serves a half-rendered mix.
+
+## 8. HTTP routes
+
+Under `/plugins/signalk-pirate-chart`:
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/api/chartsets` | read | list |
+| GET | `/api/chartsets/:id` | read | one, with progress |
+| POST | `/api/chartsets` | admin | create (`name`, `minzoom`, `maxzoom`, `tiles`); validates grid + budget; queues |
+| POST | `/api/chartsets/:id/reroll` | admin | new seed, re-render from cache |
+| POST | `/api/chartsets/:id/retry` | admin | resume download / render after error |
+| POST | `/api/chartsets/:id/cancel` | admin | stop the running job |
+| DELETE | `/api/chartsets/:id` | admin | remove the chart set and its files |
+| GET | `/charts/:id/:z/:x/:y` | read | tile |
+
+"read" = any signed-in user, via `router.access('readonly')`; "admin" = routes
+registered directly on the plugin router, which the server keeps admin-only.
+
+## 9. Data storage
+
+`app.getDataDirPath()/chartsets/<id>/`: `chartset.json`, `source.mbtiles`,
+`chart.mbtiles`. Nothing outside the plugin's data dir. Delete removes the
+directory. On start, any chart set left in `downloading`/`rendering` is
+re-queued (download resumes; render restarts).
+
+## 10. Plugin configuration
+
+| Key | Default | Meaning |
+|---|---|---|
+| `renderWorkers` | `0` (auto) | worker threads for rendering |
+
+## 11. Performance targets
+
+- Measured (M3 Max, 4 workers): the Florida Keys 9–13 downloaded 2,615 source
+  tiles in ~60 s and drew 2,249 tiles in ~40 s.
+- A Pi 4 is expected ~5–8× slower per thread with 3 workers: roughly 5–10
+  minutes for the same chart set. Measure on real hardware.
+
+## 12. Planned next: "Use fantasy chart symbols" (not in v1; spec to be written)
+
+A plugin option that makes the plugin a **symbols resource provider** (the
+Symbols API used by Freeboard-SK). A symbol carrying the alias
+`fsk:<built-in-id>` replaces Freeboard's built-in marker of that id, globally,
+so the option changes the markers whichever chart is shown. Candidates:
+
+| Freeboard id | Fantasy symbol |
+|---|---|
+| `route-end` | a big red X ("X marks the spot") |
+| `route-start` | a skull-and-crossbones flag |
+| `route-waypoint` | a hand-drawn arrow (rotated to the leg's bearing by Freeboard) |
+| `vessel-self` | your own ship, the flagship (rotates to heading) |
+| `ais_cargo`, `ais_tanker`, `ais_passenger` | a three-masted barque |
+| `ais_active`, `ais_other`, `ais_highspeed`, `ais_special` | a single-masted sloop |
+| `ais_inactive` | a ghost ship |
+
+Known limits, to resolve in the spec:
+- AIS overrides are by **class only**. Choosing barque or sloop by **vessel
+  length** needs a Freeboard change (a size-aware variant of the AIS ids):
+  file it as a Freeboard issue rather than work around it.
+- Overrides are server-wide, and another symbols provider (e.g. Symbol Manager)
+  could claim the same alias; check how Freeboard resolves duplicates.
+- Check whether Freeboard tints AIS overrides the way it tints current arrows
+  (a tinted override needs a white fill).
+
+## 13. Non-goals (v1)
+
+- Placement from Signal K waypoints. **Planned v2:** templates
+  `pirate:treasure | danger | monster | legend` (Structured Resources,
+  SignalK/signalk-server#3407), with fields in `feature.properties`; a changed
+  waypoint re-renders only the tiles it touches.
+- Lighthouses, reefs, depth, lakes and rivers as water.
+- Style editing in the UI. Vector-tile output. Zooms above 14.
+
+## 14. Test plan
+
+Unit (`node --test`):
+- Grid: lon/lat ↔ tile, the `snapZoom` rule, snapping outward, detail levels
+  nesting exactly, overview levels covering, TMS row flip, source and render
+  counts (including the ring); the Keys table in §4.3 as fixtures.
+- Budget: 3,000-tile cap at the boundary (2,999 / 3,000 / 3,001); server
+  rejects an over-budget create even if the client allowed it.
+- Downloader (mocked `fetch`): never more than 4 requests in flight; the
+  User-Agent is sent; abort past 50 MB; resume skips stored tiles; one
+  TileJSON resolution per chart set; a 5xx/429/network failure is retried at
+  most twice, a 4xx fails at once.
+- Geometry: clipping marks edges on the tile square as artificial; a polygon
+  crossing two source tiles yields coastline with no artificial edges inked.
+- Determinism: same chart set + seed → byte-identical tiles; a new seed
+  changes decorations only.
+- Seams: render adjacent output tiles on padded canvases and diff a band either
+  side of each shared edge. Anti-aliasing may round a few pixels differently
+  (paths are built from neighbours in a different order); the test bounds it at
+  ≤ 6/255 per channel and < 1% of edge pixels.
+- Provider: lists only ready chart sets; tile route 200/404; atomic re-roll.
+
+End-to-end (manual, before each release): on an independent dev server, create
+a small chart set, watch progress, open it in Freeboard-SK at min and max
+zoom, re-roll, delete.
+
+## 15. Assumptions and defaults
+
+- Defaults: minzoom 9, maxzoom 13; WebP q82; 256 px tiles.
+- OpenFreeMap TileJSON at `https://tiles.openfreemap.org/planet`.
+- Place-name language: the `name` tag (local language) in v1.

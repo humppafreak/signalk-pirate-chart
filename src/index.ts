@@ -1,0 +1,246 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Request, Response } from 'express'
+import type { Plugin, PluginRouter, ServerAPI } from '@signalk/server-api'
+import { JobRunner } from './jobs'
+import { MBTiles } from './mbtiles'
+import { workerCount } from './render/pool'
+import { isValidRange, isValidZoomRange, planFromTiles, snapZoomFor, type TileRange } from './shared/grid'
+import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
+import { chartSetId, Store } from './store'
+
+const PLUGIN_ID = 'signalk-pirate-chart'
+const TILE_ROUTE = `/plugins/${PLUGIN_ID}/charts`
+const MAX_NAME_LENGTH = 60
+const TILE_CACHE_SECONDS = 86400
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const VERSION: string = require('../package.json').version
+const USER_AGENT = `${PLUGIN_ID}/${VERSION} (+https://github.com/joelkoz/${PLUGIN_ID})`
+
+interface Options {
+  renderWorkers?: number
+}
+
+module.exports = (app: ServerAPI): Plugin => {
+  let store: Store | undefined
+  let jobs: JobRunner | undefined
+  const openCharts = new Map<string, MBTiles>()
+
+  const closeChart = (id: string): void => {
+    openCharts.get(id)?.close()
+    openCharts.delete(id)
+  }
+
+  const status = (): void => {
+    if (!store) return
+    const sets = store.list()
+    const ready = sets.filter((s) => s.hasChart).length
+    const busy = sets.find((s) => s.state === 'downloading' || s.state === 'rendering')
+    const pct = busy && busy.progress.total ? Math.floor((busy.progress.done / busy.progress.total) * 100) : 0
+    const busyText = busy ? `; ${busy.state} ${busy.name} ${pct}%` : ''
+    app.setPluginStatus(`${ready} chart${ready === 1 ? '' : 's'} ready${busyText}`)
+  }
+
+  const chartResource = (cs: ChartSet): Record<string, unknown> => ({
+    identifier: cs.id,
+    name: `${cs.name} (pirate)`,
+    description: 'Decorative pirate-style chart. NOT FOR NAVIGATION.',
+    type: 'tilelayer',
+    format: 'webp',
+    tileSize: 256,
+    scale: 250000,
+    bounds: cs.bounds,
+    minzoom: cs.minzoom,
+    maxzoom: cs.maxzoom,
+    url: `${TILE_ROUTE}/${cs.id}/{z}/{x}/{y}`,
+    layers: [],
+    attribution: ATTRIBUTION
+  })
+
+  const served = (): ChartSet[] => (store ? store.list().filter((cs) => cs.hasChart) : [])
+
+  const registerProvider = (): void => {
+    app.registerResourceProvider({
+      type: 'charts',
+      methods: {
+        listResources: async () => Object.fromEntries(served().map((cs) => [cs.id, chartResource(cs)])),
+        getResource: async (id: string) => {
+          const cs = served().find((c) => c.id === id)
+          if (!cs) throw new Error('Chart not found')
+          return chartResource(cs)
+        },
+        setResource: async () => {
+          throw new Error('Pirate charts are managed in the Pirate Charts web app')
+        },
+        deleteResource: async () => {
+          throw new Error('Pirate charts are managed in the Pirate Charts web app')
+        }
+      }
+    })
+  }
+
+  const notRunning = (res: Response): boolean => {
+    if (store && jobs) return false
+    res.status(503).json({ error: 'The Pirate Charts plugin is not running' })
+    return true
+  }
+
+  const parseCreate = (body: unknown): CreateChartSetRequest | string => {
+    const b = body as Partial<CreateChartSetRequest> | undefined
+    const name = typeof b?.name === 'string' ? b.name.trim() : ''
+    if (!name || name.length > MAX_NAME_LENGTH) return `name is required (at most ${MAX_NAME_LENGTH} characters)`
+    const minzoom = Number(b?.minzoom)
+    const maxzoom = Number(b?.maxzoom)
+    if (!isValidZoomRange(minzoom, maxzoom)) return 'invalid zoom range'
+    const t = b?.tiles as TileRange | undefined
+    if (!t || !isValidRange(t, snapZoomFor(minzoom, maxzoom))) return 'invalid tile range'
+    return { name, minzoom, maxzoom, tiles: { x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 } }
+  }
+
+  const plugin: Plugin = {
+    id: PLUGIN_ID,
+    name: 'Pirate Charts',
+    description: 'Decorative pirate-style charts of any area, served as Signal K charts. Not for navigation.',
+
+    schema: () => ({
+      type: 'object',
+      properties: {
+        renderWorkers: {
+          type: 'integer',
+          title: 'Render threads',
+          description: 'Worker threads used to draw charts. 0 = automatic (one less than the number of CPU cores, at most 4).',
+          default: 0,
+          minimum: 0,
+          maximum: 16
+        }
+      }
+    }),
+
+    start: (options: object) => {
+      const opts = options as Options
+      store = new Store(join(app.getDataDirPath(), 'chartsets'))
+      jobs = new JobRunner(store, {
+        userAgent: USER_AGENT,
+        workers: workerCount(opts.renderWorkers ?? 0),
+        log: (m) => app.debug(m),
+        onChange: status,
+        releaseChart: closeChart
+      })
+      registerProvider()
+      // Resume anything interrupted by a restart.
+      for (const cs of store.list()) if (['queued', 'downloading', 'rendering'].includes(cs.state)) jobs.enqueue(cs.id)
+      status()
+    },
+
+    stop: () => {
+      jobs?.stop()
+      for (const id of [...openCharts.keys()]) closeChart(id)
+      jobs = undefined
+      store = undefined
+    },
+
+    registerWithRouter: (router: PluginRouter) => {
+      // Reads are open to any signed-in user (so non-admin plotters can load tiles);
+      // routes registered directly on the router stay admin-only. Servers older
+      // than the access() API keep every route admin-only.
+      const read = typeof router.access === 'function' ? router.access('readonly') : router
+
+      read.get('/api/chartsets', (_req: Request, res: Response) => {
+        if (notRunning(res)) return
+        res.json(store!.list())
+      })
+
+      read.get('/api/chartsets/:id', (req: Request, res: Response) => {
+        if (notRunning(res)) return
+        const cs = store!.get(String(req.params.id))
+        if (cs) res.json(cs)
+        else res.status(404).json({ error: 'not found' })
+      })
+
+      read.get('/charts/:id/:z/:x/:y', (req: Request, res: Response) => {
+        if (notRunning(res)) return
+        const id = String(req.params.id)
+        const cs = store!.get(id)
+        const [z, x, y] = [req.params.z, req.params.x, req.params.y].map((v) => parseInt(String(v), 10))
+        if (!cs?.hasChart || [z, x, y].some((v) => !Number.isInteger(v))) return void res.sendStatus(404)
+        let db = openCharts.get(id)
+        if (!db) {
+          const file = store!.paths(id).chart
+          if (!existsSync(file)) return void res.sendStatus(404)
+          db = new MBTiles(file, { readonly: true })
+          openCharts.set(id, db)
+        }
+        const data = db.get(z, x, y)
+        if (!data) return void res.sendStatus(404)
+        res.set({ 'Content-Type': 'image/webp', 'Cache-Control': `public, max-age=${TILE_CACHE_SECONDS}` })
+        res.send(Buffer.from(data))
+      })
+
+      router.post('/api/chartsets', (req: Request, res: Response) => {
+        if (notRunning(res)) return
+        const parsed = parseCreate(req.body)
+        if (typeof parsed === 'string') return void res.status(400).json({ error: parsed })
+        const plan = planFromTiles(parsed.tiles, parsed.minzoom, parsed.maxzoom)
+        if (!plan.withinBudget) return void res.status(400).json({ error: `${plan.sourceTotal} source tiles is over the limit` })
+        const cs: ChartSet = {
+          id: chartSetId(parsed.name, (id) => store!.has(id)),
+          name: parsed.name,
+          minzoom: plan.minzoom,
+          maxzoom: plan.maxzoom,
+          snapZoom: plan.snapZoom,
+          tiles: plan.tiles,
+          bounds: plan.bounds,
+          seed: Math.floor(Math.random() * 0x7fffffff),
+          source: { provider: 'openfreemap' },
+          state: 'queued',
+          progress: { done: 0, total: 0 },
+          error: null,
+          styleVersion: null,
+          hasChart: false,
+          created: new Date().toISOString()
+        }
+        store!.save(cs)
+        jobs!.enqueue(cs.id)
+        res.status(201).json(cs)
+      })
+
+      const action = (path: string, fn: (cs: ChartSet) => string | void): void => {
+        router.post(`/api/chartsets/:id/${path}`, (req: Request, res: Response) => {
+          if (notRunning(res)) return
+          const cs = store!.get(String(req.params.id))
+          if (!cs) return void res.status(404).json({ error: 'not found' })
+          const err = fn(cs)
+          if (err) return void res.status(409).json({ error: err })
+          res.json(store!.get(cs.id))
+        })
+      }
+
+      action('reroll', (cs) => {
+        if (cs.state !== 'ready') return 'only a finished chart can be re-rolled'
+        cs.seed = Math.floor(Math.random() * 0x7fffffff)
+        store!.save(cs)
+        jobs!.enqueue(cs.id)
+      })
+      action('retry', (cs) => {
+        if (cs.state !== 'error' && cs.state !== 'cancelled') return 'only a failed or cancelled chart can be retried'
+        jobs!.enqueue(cs.id)
+      })
+      action('cancel', (cs) => {
+        if (!['queued', 'downloading', 'rendering'].includes(cs.state)) return 'nothing to cancel'
+        jobs!.cancel(cs.id)
+      })
+
+      router.delete('/api/chartsets/:id', (req: Request, res: Response) => {
+        if (notRunning(res)) return
+        const id = String(req.params.id)
+        if (!store!.has(id)) return void res.status(404).json({ error: 'not found' })
+        jobs!.cancel(id)
+        closeChart(id)
+        store!.remove(id)
+        status()
+        res.sendStatus(204)
+      })
+    }
+  }
+  return plugin
+}

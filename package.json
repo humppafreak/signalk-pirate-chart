@@ -1,0 +1,72 @@
+{
+  "name": "signalk-pirate-chart",
+  "version": "0.1.0",
+  "description": "Generate a decorative pirate-style chart of any area, from real coastlines, and serve it to your chartplotter. Not for navigation.",
+  "main": "plugin/index.js",
+  "scripts": {
+    "dev": "vite",
+    "build:server": "tsc -p tsconfig.json",
+    "build:web": "vite build",
+    "build": "npm run build:server && npm run build:web",
+    "typecheck:web": "tsc -p web/tsconfig.json",
+    "clean": "rm -rf plugin public .test-build",
+    "test": "npm run build:server && npm run typecheck:web && tsc -p tsconfig.test.json && node --test \".test-build/test/*.test.js\"",
+    "prepare": "npm run build 1>&2"
+  },
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-webapp",
+    "signalk-category-chart-plotters",
+    "signalk",
+    "charts",
+    "chart-provider",
+    "mbtiles",
+    "pirate"
+  ],
+  "signalk-plugin-enabled-by-default": true,
+  "signalk": {
+    "displayName": "Pirate Charts",
+    "appIcon": "assets/pirate-chart.svg",
+    "appstore": {
+      "displayName": "Pirate Charts",
+      "categories": [
+        "chart-plotters"
+      ],
+      "author": "Joel Kozikowski",
+      "description": "Turn any cruising ground into an old treasure map: real coastlines drawn on parchment, with sea serpents, pirate ships and compass roses. Served as a chart for Freeboard-SK. Decorative only, not for navigation."
+    }
+  },
+  "files": [
+    "plugin",
+    "public",
+    "assets",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "author": "Joel Kozikowski",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joelkoz/signalk-pirate-chart.git"
+  },
+  "bugs": {
+    "url": "https://github.com/joelkoz/signalk-pirate-chart/issues"
+  },
+  "homepage": "https://github.com/joelkoz/signalk-pirate-chart#readme",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1"
+  },
+  "devDependencies": {
+    "@signalk/server-api": "^2.38.0",
+    "@types/express": "^5.0.6",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^22.20.7",
+    "leaflet": "^1.9.4",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1"
+  }
+}
