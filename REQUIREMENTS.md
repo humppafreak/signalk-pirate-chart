@@ -321,6 +321,8 @@ re-queued (download resumes; render restarts).
 
 | Key | Default | Meaning |
 |---|---|---|
+| `fantasySymbols` | `false` | route, own-vessel, waypoint, anchorage overrides + picker symbols (§12) |
+| `aisPirateShips` | `false` | AIS targets as pirate ships (§12) |
 | `renderWorkers` | `0` (auto) | worker threads for rendering |
 
 ## 11. Performance targets
@@ -330,31 +332,128 @@ re-queued (download resumes; render restarts).
 - A Pi 4 is expected ~5–8× slower per thread with 3 workers: roughly 5–10
   minutes for the same chart set. Measure on real hardware.
 
-## 12. Planned next: "Use fantasy chart symbols" (not in v1; spec to be written)
+## 12. Fantasy chart symbols
 
-A plugin option that makes the plugin a **symbols resource provider** (the
-Symbols API used by Freeboard-SK). A symbol carrying the alias
-`fsk:<built-in-id>` replaces Freeboard's built-in marker of that id, globally,
-so the option changes the markers whichever chart is shown. Candidates:
+> Decisions S1–S4 are made (2026-12-04). Which symbols ship is settled in
+> `docs/fantasy-symbols-catalog.md` (list awaiting Joel); this section is the
+> mechanics.
 
-| Freeboard id | Fantasy symbol |
-|---|---|
-| `route-end` | a big red X ("X marks the spot") |
-| `route-start` | a skull-and-crossbones flag |
-| `route-waypoint` | a hand-drawn arrow (rotated to the leg's bearing by Freeboard) |
-| `vessel-self` | your own ship, the flagship (rotates to heading) |
-| `ais_cargo`, `ais_tanker`, `ais_passenger` | a three-masted barque |
-| `ais_active`, `ais_other`, `ais_highspeed`, `ais_special` | a single-masted sloop |
-| `ais_inactive` | a ghost ship |
+### 12.0 Decisions
 
-Known limits, to resolve in the spec:
-- AIS overrides are by **class only**. Choosing barque or sloop by **vessel
-  length** needs a Freeboard change (a size-aware variant of the AIS ids):
-  file it as a Freeboard issue rather than work around it.
-- Overrides are server-wide, and another symbols provider (e.g. Symbol Manager)
-  could claim the same alias; check how Freeboard resolves duplicates.
-- Check whether Freeboard tints AIS overrides the way it tints current arrows
-  (a tinted override needs a white fill).
+| # | Decision | Recommendation | Alternative |
+|---|---|---|---|
+| S1 | How the option is exposed | **DECIDED 2026-12-04: two switches, both off by default**: "Fantasy route, waypoint and vessel symbols" (route markers, own vessel) and "Show AIS targets as pirate ships" | One switch for everything |
+| S2 | Where symbol SVGs are served | **DECIDED 2026-12-04: a public route outside `/plugins`** (`/signalk/pirate-chart/symbols/<file>.svg`), as Symbol Manager does | `/plugins/...` with `router.access('readonly')`, like the tiles |
+| S3 | Vessel size (barque vs sloop by length) | **DECIDED 2026-12-04: by AIS class only; no FSK issue** | Size-aware AIS overrides via an FSK change |
+| S4 | Picker symbols | **DECIDED 2026-12-04: also offer picker symbols** (aliased `custom:pirate-<id>`) in FSK's waypoint and note pickers | Overrides only |
+
+Reasoning:
+- **S1:** these overrides change markers in *every* view for *every* user of the
+  server, not just when a pirate chart is shown, and FSK is many owners'
+  navigation display. Route and own-vessel markers are cosmetic. Replacing AIS
+  targets changes how traffic looks, so it gets its own, separate switch.
+- **S2:** if the SVG route were admin-only (servers before 2.38, which lack
+  `access()`), non-admin users would get *invisible AIS targets*. A missing
+  chart tile is cosmetic; a missing AIS icon isn't. A public route works on
+  every server version.
+- **S3:** FSK's `getVessel()` picks the icon by AIS ship class only (cargo,
+  tanker, passenger, high-speed, special, fishing, other, pleasure/default), so
+  pirate ships are chosen by class. Choosing by vessel length would need an FSK
+  change; it is not pursued.
+
+### 12.1 Behaviour
+
+- The plugin registers a `symbols` resource provider **only while at least one
+  switch is on**. Saving the plugin config restarts the plugin, and the
+  provider follows. FSK loads symbols at startup, so users reload FSK after a
+  change (say so in the config description and README).
+- Every symbol carries:
+  - a **fixed UUID** (a constant in code, never regenerated), so references
+    stay stable across versions;
+  - its own alias `pirate:<id>` (every symbol, overrides included);
+  - when it replaces a built-in, the matching `fsk:<built-in-id>` alias;
+  - for picker symbols (S4) only, `custom:pirate-<id>`. FSK's pickers list
+    only the `custom` namespace, and the `pirate-` prefix keeps them clear of a
+    user's own `custom:` symbols (e.g. from Symbol Manager).
+- **What ships** (Joel, 2026-12-04; details in the catalog §9 and §11):
+  17 overrides (3 route markers, own vessel, 11 AIS classes, the generic
+  `waypoint`, and `anchorage` as the one POI exception) and 14 picker symbols.
+  `ais_other` is a kraken.
+- **Which switch:** AIS overrides belong to "Show AIS targets as pirate ships".
+  Everything else (route markers, own vessel, `waypoint`, `anchorage`, and the
+  picker symbols) belongs to the other switch, renamed "Fantasy route,
+  waypoint and vessel symbols" (Joel, 2026-12-04). That switch also restyles
+  the user's real waypoints and notes, through `waypoint` and `anchorage`.
+- Turning a switch off removes its symbols. A waypoint or note that a user
+  gave a `custom:pirate-*` icon then falls back to FSK's default marker until
+  the switch is on again. The README says so.
+- Fields per the Symbols API: `uuid`, `alias`, `name`, `description`,
+  `mediaType: image/svg+xml`, `url`, `roles`, `scale`, `anchor`, `timestamp`
+  (the plugin build time). Scale and anchor should match the built-in they
+  replace, so markers sit where users expect.
+- FSK only renders a symbol whose `mediaType` is `image/svg+xml` and whose
+  `url` is a **server-relative path** (`isRenderableSymbol` drops `data:`,
+  absolute and protocol-relative URLs), so `url` is
+  `/signalk/pirate-chart/symbols/<file>.svg`.
+- **`anchor` is required on every symbol.** FSK reads it in pixels; with no
+  anchor, OpenLayers' default `[0.5, 0.5]` becomes half a pixel and pins the
+  marker by its top-left corner. For rotated symbols the anchor is also the
+  pivot: put it at the middle of the hull.
+- `getResource` accepts a uuid, a qualified alias, or an unqualified id that is
+  unique within this provider; anything else is a 404 (or 400 when ambiguous).
+  `setResource` / `deleteResource` reject.
+- The catalog is `src/symbols/catalog.ts` (ids, fixed UUIDs, switch, roles,
+  size, scale, anchor). SVGs are static files in `assets/symbols/<id>.svg`,
+  written by hand (no user uploads, so nothing to sanitise). The `url` carries
+  `?v=<plugin version>` so new art in an upgrade isn't hidden by caches. The route serves only names from that set.
+  It answers 404 while the plugin is stopped or the matching switch is off,
+  because `app.get` routes outlive a plugin stop.
+
+### 12.2 Art rules
+
+- **Bow at 12 o'clock for anything FSK rotates** (own vessel, AIS targets,
+  route waypoint arrows). The art may be a three-quarter view (seen from
+  above and astern, hull and sails in perspective) or a plan view, as long
+  as it points straight up at heading 0. A side profile (bow at 3 or 9
+  o'clock) is not allowed: rotated, it points the wrong way and turns upside
+  down.
+- **Keep what the built-in tells the skipper.** Ship classes stay distinguishable
+  from each other, inactive targets still look inactive, and the focused target
+  (`ais_self`) still stands out. Heading must be obvious at a glance.
+- Tinted markers (current arrows) need a white fill (FSK multiplies by colour).
+- `vessel-self` ignores the provider's `scale`: FSK uses the user's vessel icon
+  scale (default 0.9), and with *actual size* on it stretches the icon on each
+  axis to the boat's length and beam. Draw the ship to fill its canvas edge to
+  edge, so a stretch doesn't leave empty margins.
+- Same palette and ink as the chart renderer.
+- Every SVG declares `width` and `height` as well as a `viewBox`. FSK sizes a
+  marker from the image's intrinsic size × `scale`, and some browsers load an
+  SVG without them as 0 × 0.
+- **Size.** FSK puts no limit on symbol size (marker = intrinsic size ×
+  `scale`, with a hit target that follows it). But it draws waypoint and note
+  name labels at a fixed offset above the anchor (−28 px for waypoints, −12 px
+  for notes), so a large picker symbol has its label printed across it.
+
+### 12.3 Known limits
+
+- When another provider (e.g. Symbol Manager) also claims `fsk:<id>`, FSK
+  uses the first one registered; this plugin can't control that. The README
+  says so.
+- Moored AIS vessels are dots in FSK, not icons; they stay dots.
+- Large symbols collide with their name labels (fixed label offsets in FSK,
+  see §12.2), until SignalK/freeboard-sk#1472 is fixed. Until then, keep
+  picker and AIS art at the built-ins' size.
+
+### 12.4 Tests
+
+- The provider lists only the symbols of the switches that are on, keyed by
+  UUID; lookups by uuid, qualified alias and unique bare id work; ambiguous and
+  unknown ids fail.
+- Every `fsk:` alias names an id FSK actually overrides (checked against a list
+  in the test, taken from the catalog).
+- The SVG route serves each listed file with `image/svg+xml`, 404s unknown
+  names, and 404s when the switch is off.
+- Every SVG parses, has a `viewBox`, and its anchor lies inside it.
 
 ## 13. Non-goals (v1)
 

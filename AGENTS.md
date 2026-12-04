@@ -24,8 +24,9 @@ src/
   shared/types.ts     ChartSet and API types shared with the web app
   source/openfreemap.ts  the downloader; enforces the source's terms
   render/             renderer: geometry, noise, sprites, labels, fonts, worker pool
+  symbols/            fantasy symbols: catalog (fixed UUIDs) + Symbols API provider
 web/                  web app (plain TS + Leaflet, built by Vite)
-assets/               app icon + bundled OFL fonts
+assets/               app icon, bundled OFL fonts, symbols/*.svg
 test/                 node --test suites; test/fixtures holds real OpenMapTiles data
 tools/                dev tools: make-fixture.ts, preview.ts (render a mosaic)
 public/, plugin/      build output (gitignored)
@@ -66,6 +67,9 @@ public/, plugin/      build output (gitignored)
 7. **Attribution** (OpenMapTiles, OpenStreetMap contributors, OpenFreeMap)
    travels with every chart: resource metadata and MBTiles metadata.
 8. **Bundled fonts only.** No system fonts; every font ships with its licence.
+9. **Symbols:** UUIDs in `src/symbols/catalog.ts` never change once released.
+   Every SVG declares `width`, `height` and `viewBox` matching its catalog size.
+   Anything FSK rotates points its bow at 12 o'clock (no side profiles).
 
 ## Conventions
 

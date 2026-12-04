@@ -1,0 +1,94 @@
+// The fantasy symbols this plugin serves (REQUIREMENTS §12; the list and art
+// notes are in docs/fantasy-symbols-catalog.md). UUIDs are fixed forever, so
+// references to a symbol stay valid across versions.
+
+/** Which plugin switch a symbol belongs to. */
+export type SymbolSwitch = 'fantasy' | 'ais'
+
+export interface SymbolDef {
+  /** Local id: the FSK built-in id for overrides, the picker id otherwise. */
+  id: string
+  uuid: string
+  name: string
+  description: string
+  switch: SymbolSwitch
+  /** Replaces FSK's built-in of the same id (alias fsk:<id>). */
+  override: boolean
+  /** Offered in FSK's pickers (alias custom:pirate-<id>). */
+  picker: boolean
+  roles: string[]
+  /** Intrinsic SVG size in px (must match the file's width/height). */
+  size: [number, number]
+  scale: number
+  /** Pixels from the SVG's top-left; also the rotation pivot. */
+  anchor: [number, number]
+  gpxSym?: string
+}
+
+type Partial3 = Omit<SymbolDef, 'override' | 'picker' | 'switch' | 'roles' | 'size' | 'scale' | 'anchor'>
+
+const ROUTE = { size: [37, 37] as [number, number], scale: 0.65 }
+const AIS = { size: [32, 32] as [number, number], scale: 1, anchor: [16, 16] as [number, number] }
+const PICKER = { size: [37, 37] as [number, number], scale: 0.65 }
+const BOTTOM: [number, number] = [18.5, 36]
+const MIDDLE: [number, number] = [18.5, 18.5]
+
+const override = (s: Partial3, sw: SymbolSwitch, roles: string[], size: [number, number], scale: number, anchor: [number, number]): SymbolDef =>
+  ({ ...s, switch: sw, override: true, picker: false, roles, size, scale, anchor })
+const ais = (id: string, uuid: string, name: string, description: string): SymbolDef =>
+  override({ id, uuid, name, description }, 'ais', ['map-marker'], AIS.size, AIS.scale, AIS.anchor)
+const picker = (s: Partial3, roles: string[], anchor: [number, number], gpxSym?: string): SymbolDef =>
+  ({ ...s, switch: 'fantasy', override: false, picker: true, roles, size: PICKER.size, scale: PICKER.scale, anchor, ...(gpxSym ? { gpxSym } : {}) })
+
+export const SYMBOLS: readonly SymbolDef[] = [
+  // Route markers, own vessel, waypoint and anchorage (the "fantasy" switch).
+  override({ id: 'route-start', uuid: '4b9cd47a-39a2-4149-8f77-496e06db7ba3', name: 'Jolly Roger (route start)', description: 'A Jolly Roger on a staff marks the start of a route.' },
+    'fantasy', ['map-marker'], ROUTE.size, ROUTE.scale, [7, 37]),
+  override({ id: 'route-waypoint', uuid: '9a52c44e-29c5-40bd-b240-e7d4171a2f17', name: 'Pointing hand (route point)', description: 'An old-map pointing hand along each leg of a route.' },
+    'fantasy', ['map-marker'], ROUTE.size, 0.5, MIDDLE),
+  override({ id: 'route-end', uuid: '388b6f84-4e57-4c82-95e8-ccbc50bcd173', name: 'X marks the spot (route end)', description: 'A big red X marks the end of a route.' },
+    'fantasy', ['map-marker'], ROUTE.size, ROUTE.scale, MIDDLE),
+  override({ id: 'vessel-self', uuid: 'f58aa907-4dfb-4de8-8e14-d1f4d3c4d575', name: "Captain's ship", description: 'Your own vessel as the flagship.' },
+    'fantasy', ['map-marker'], [20, 46], 0.9, [10, 23]),
+  override({ id: 'waypoint', uuid: 'd875be9f-a606-4658-8458-d233aec74f87', name: 'Dagger (waypoint)', description: 'A dagger stuck in the map marks a waypoint.' },
+    'fantasy', ['waypoint'], [24, 24], 1, [12, 24]),
+  override({ id: 'anchorage', uuid: '32a489b7-b6d3-48bd-bd9d-401bfa3ca1b9', name: "Fisherman's anchor (anchorage)", description: "An old fisherman's anchor marks an anchorage." },
+    'fantasy', ['note', 'waypoint'], ROUTE.size, ROUTE.scale, BOTTOM),
+
+  // AIS targets as pirate ships (the "ais" switch).
+  ais('ais_active', 'a26c3dd9-52ae-4d2d-9ffe-44033b7ba14a', 'Pirate sloop', 'Pleasure and sailing craft, and unknown types.'),
+  ais('ais_passenger', 'defb0f0d-afc9-4dad-8fba-78dc56d6d381', 'Treasure galleon', 'Passenger vessels.'),
+  ais('ais_cargo', '19b79a8d-4d8b-423e-9406-29f7476245db', 'Merchant fluyt', 'Cargo vessels.'),
+  ais('ais_tanker', '4d1f8d53-62b8-42c8-b37f-489768a5d6ec', 'Rum barge', 'Tankers.'),
+  ais('ais_fishing', '55b76123-ea05-4690-9e60-8e6d1e0f3bc9', 'Whaler', 'Fishing vessels.'),
+  ais('ais_special', '5573ffa8-c3eb-44a1-b859-b5e29cff0f22', "Navy man-o'-war", 'Tugs, pilots, search and rescue, law enforcement, military.'),
+  ais('ais_highspeed', 'da33d062-a50c-4eab-bfb8-5ec07a622934', 'Oared galley', 'High-speed craft.'),
+  ais('ais_other', '903f7449-3232-42b3-b76f-1fd743257a95', 'Kraken', 'Other vessel types.'),
+  ais('ais_inactive', '137e3161-4fad-45ca-bbcc-53b0073deed6', 'Ghost ship', 'A target with no recent position report.'),
+  ais('ais_buddy', '95e32113-cb41-4583-851a-39922e31504c', 'Allied pirate ship', 'A vessel marked as a buddy.'),
+  ais('ais_self', 'a1ba9f98-64b4-45db-95a9-6fde55247634', 'Ship in the spyglass', 'The selected AIS target.'),
+
+  // Picker symbols (custom:pirate-<id>), with the "fantasy" switch.
+  picker({ id: 'treasure-chest', uuid: '4f5a50f3-3f27-437f-9315-897ea04bd9a2', name: 'Treasure chest', description: 'An open chest spilling gold.' }, ['note', 'waypoint'], BOTTOM),
+  picker({ id: 'x-marks-the-spot', uuid: 'b888f402-1dbf-4abe-b757-15dae3832d7e', name: 'X marks the spot', description: 'A small red X.' }, ['note', 'waypoint'], MIDDLE),
+  picker({ id: 'skull-crossbones', uuid: 'ff4d46e7-438e-45bf-82a3-bf9db69b344f', name: 'Skull and crossbones', description: 'Danger, or pirates.' }, ['note', 'waypoint'], MIDDLE, 'Skull and Crossbones'),
+  picker({ id: 'sea-serpent', uuid: '7ceac949-2648-4ea0-9b7f-4580f8a7a492', name: 'Sea serpent', description: 'Here be serpents.' }, ['note', 'waypoint'], [18.5, 30]),
+  picker({ id: 'kraken', uuid: '33a2f0d5-74bf-4dc8-bd0c-19dddc69354b', name: 'Kraken', description: 'Tentacles rising from the deep.' }, ['note', 'waypoint'], [18.5, 31]),
+  picker({ id: 'jolly-roger', uuid: 'd024d622-fa01-48ab-bf5b-22e08b9fcc1b', name: 'Jolly Roger', description: 'A pirate flag.' }, ['note', 'waypoint'], [10, 36]),
+  picker({ id: 'shipwreck', uuid: '1bf0630f-067b-45b8-83dd-8dc49cdfc156', name: 'Shipwreck', description: 'A broken hull with its mast askew.' }, ['note', 'waypoint'], [18.5, 33], 'Shipwreck'),
+  picker({ id: 'treasure-island', uuid: 'd48560a1-98d6-4199-a0c4-69c57061810d', name: 'Treasure island', description: 'A palm on a sandy island.' }, ['note', 'waypoint'], [18.5, 34]),
+  picker({ id: 'message-bottle', uuid: '682d46ad-c11b-4ca5-86be-73908bcdf6a0', name: 'Message in a bottle', description: 'A message in a bottle.' }, ['note'], MIDDLE),
+  picker({ id: 'whirlpool', uuid: '0aa9b3c5-7564-411a-a786-961b478d187d', name: 'Whirlpool', description: 'A swirling whirlpool.' }, ['note', 'waypoint'], MIDDLE),
+  picker({ id: 'mermaid', uuid: 'a1e45fd2-2fd1-4267-8ba8-cbb8f75bf730', name: 'Mermaid', description: 'A mermaid on a rock.' }, ['note'], BOTTOM),
+  picker({ id: 'cannon', uuid: '92cb6b97-3ef4-4f8c-bb82-2af7bc08eeee', name: 'Cannon', description: 'A cannon on its carriage.' }, ['note'], [18.5, 35]),
+  picker({ id: 'doubloons', uuid: '020d9d36-1727-4bc8-8ca1-16e703950774', name: 'Doubloons', description: 'A stack of gold coins.' }, ['note', 'waypoint'], [18.5, 35]),
+  picker({ id: 'here-be-dragons', uuid: 'd448fe80-82a0-4fbf-a9f5-6396f01436d8', name: 'Here be dragons', description: 'A dragon over a scroll.' }, ['note'], MIDDLE)
+]
+
+/** Every alias of a symbol: its own, plus fsk:/custom: where it applies. */
+export function aliasesOf(def: SymbolDef): string[] {
+  const out = [`pirate:${def.id}`]
+  if (def.override) out.push(`fsk:${def.id}`)
+  if (def.picker) out.push(`custom:pirate-${def.id}`)
+  return out
+}

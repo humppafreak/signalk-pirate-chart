@@ -26,13 +26,39 @@ guests can follow where you are and where you're going.
 **Re-roll monsters** redraws the chart with the sea serpents and ships in new
 places, without downloading anything again.
 
+## Fantasy symbols (optional)
+
+Two switches in the plugin's configuration turn Freeboard-SK's markers piratey
+too. Both are off by default.
+
+- **Fantasy route, waypoint and vessel symbols**: a Jolly Roger at the start of
+  a route, a big red X at the end, a pointing hand along each leg, your own
+  boat as the captain's ship, a dagger for plain waypoints and an old anchor
+  for anchorages. It also adds pirate symbols (treasure chest, skull and
+  crossbones, sea serpent, kraken, shipwreck and more) to Freeboard-SK's
+  waypoint and note icon pickers.
+- **Show AIS targets as pirate ships**: every AIS target becomes a ship chosen
+  by its vessel type: sloops, treasure galleons, merchant fluyts, rum barges,
+  whalers, navy men-o'-war, oared galleys, and a kraken for "other". Ships with
+  no recent report become ghost ships. Moored targets stay as dots.
+
+Things to know:
+
+- These change Freeboard-SK's markers **on every chart and for every user of
+  your server**, not just while a pirate chart is showing.
+- Reload Freeboard-SK after turning a switch on or off.
+- If you turn the first switch off, waypoints and notes you gave a pirate icon
+  show Freeboard-SK's default marker until you turn it back on.
+- If another plugin (such as Symbol Manager) also replaces one of these markers,
+  Freeboard-SK uses whichever it loads first.
+
 ## Notes
 
 - Zooms 5 to 14 are supported. Above the top zoom, your chartplotter enlarges
   the last level.
 - Your charts are stored on your Signal K server and work offline once drawn.
 - A rendering setting (number of CPU threads to use) is in the plugin's
-  configuration.
+  configuration, next to the two symbol switches.
 
 ## Data and credits
 

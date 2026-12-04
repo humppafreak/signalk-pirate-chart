@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Request, Response } from 'express'
 import type { Plugin, PluginRouter, ServerAPI } from '@signalk/server-api'
@@ -8,6 +8,7 @@ import { workerCount } from './render/pool'
 import { isValidRange, isValidZoomRange, planFromTiles, snapZoomFor, type TileRange } from './shared/grid'
 import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
 import { chartSetId, Store } from './store'
+import { activeSymbols, findSymbol, listSymbols, SYMBOL_ROUTE, symbolForFile, symbolsDir, type Switches } from './symbols/provider'
 
 const PLUGIN_ID = 'signalk-pirate-chart'
 const TILE_ROUTE = `/plugins/${PLUGIN_ID}/charts`
@@ -19,12 +20,21 @@ const USER_AGENT = `${PLUGIN_ID}/${VERSION} (+https://github.com/joelkoz/${PLUGI
 
 interface Options {
   renderWorkers?: number
+  fantasySymbols?: boolean
+  aisPirateShips?: boolean
 }
+
+// app.get routes outlive a plugin stop; the handler checks `switches` instead.
+type ExpressApp = { get: (path: string, handler: (req: Request, res: Response) => void) => void }
+const SYMBOL_CACHE_SECONDS = 86400
 
 module.exports = (app: ServerAPI): Plugin => {
   let store: Store | undefined
   let jobs: JobRunner | undefined
   const openCharts = new Map<string, MBTiles>()
+  const switches: Switches = { fantasy: false, ais: false }
+  let symbolRouteRegistered = false
+  const startedAt = new Date().toISOString()
 
   const closeChart = (id: string): void => {
     openCharts.get(id)?.close()
@@ -79,6 +89,37 @@ module.exports = (app: ServerAPI): Plugin => {
     })
   }
 
+  const registerSymbols = (): void => {
+    app.registerResourceProvider({
+      type: 'symbols',
+      methods: {
+        listResources: async () => listSymbols(switches, VERSION, startedAt),
+        getResource: async (id: string) => {
+          const def = findSymbol(activeSymbols(switches), id)
+          if (!def) throw new Error(`Symbol ${id} not found`)
+          return listSymbols(switches, VERSION, startedAt)[def.uuid]
+        },
+        setResource: async () => {
+          throw new Error('Pirate Charts symbols are read-only')
+        },
+        deleteResource: async () => {
+          throw new Error('Pirate Charts symbols are read-only')
+        }
+      }
+    })
+  }
+
+  const registerSymbolRoute = (): void => {
+    if (symbolRouteRegistered) return
+    symbolRouteRegistered = true
+    ;(app as unknown as ExpressApp).get(`${SYMBOL_ROUTE}/:file`, (req: Request, res: Response) => {
+      const def = symbolForFile(switches, String(req.params.file))
+      if (!def) return void res.sendStatus(404)
+      res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': `public, max-age=${SYMBOL_CACHE_SECONDS}` })
+      res.send(readFileSync(join(symbolsDir(), `${def.id}.svg`)))
+    })
+  }
+
   const notRunning = (res: Response): boolean => {
     if (store && jobs) return false
     res.status(503).json({ error: 'The Pirate Charts plugin is not running' })
@@ -105,6 +146,20 @@ module.exports = (app: ServerAPI): Plugin => {
     schema: () => ({
       type: 'object',
       properties: {
+        fantasySymbols: {
+          type: 'boolean',
+          title: 'Fantasy route, waypoint and vessel symbols',
+          description:
+            "Freeboard-SK draws route markers (a Jolly Roger at the start, an X at the end), your own boat, plain waypoints and anchorages in pirate style, and offers pirate symbols in its waypoint and note icon pickers. This applies on every chart, for every user of this server. Reload Freeboard-SK after changing it.",
+          default: false
+        },
+        aisPirateShips: {
+          type: 'boolean',
+          title: 'Show AIS targets as pirate ships',
+          description:
+            'Freeboard-SK draws every AIS target as a pirate ship chosen by vessel type (sloops, galleons, a kraken for "other"…). This applies on every chart, for every user of this server. Moored targets stay dots. Reload Freeboard-SK after changing it.',
+          default: false
+        },
         renderWorkers: {
           type: 'integer',
           title: 'Render threads',
@@ -127,12 +182,20 @@ module.exports = (app: ServerAPI): Plugin => {
         releaseChart: closeChart
       })
       registerProvider()
+      switches.fantasy = opts.fantasySymbols === true
+      switches.ais = opts.aisPirateShips === true
+      if (switches.fantasy || switches.ais) {
+        registerSymbols()
+        registerSymbolRoute()
+      }
       // Resume anything interrupted by a restart.
       for (const cs of store.list()) if (['queued', 'downloading', 'rendering'].includes(cs.state)) jobs.enqueue(cs.id)
       status()
     },
 
     stop: () => {
+      switches.fantasy = false
+      switches.ais = false
       jobs?.stop()
       for (const id of [...openCharts.keys()]) closeChart(id)
       jobs = undefined
