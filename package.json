@@ -30,7 +30,8 @@
     "screenshots": [
       "./docs/screenshots/1_chart.jpg",
       "./docs/screenshots/2_area.jpg",
-      "./docs/screenshots/3_symbols.jpg"
+      "./docs/screenshots/3_symbols.jpg",
+      "./docs/screenshots/4_symbol-sheet.jpg"
     ],
     "appstore": {
       "displayName": "Pirate Charts",
