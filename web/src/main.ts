@@ -27,7 +27,7 @@ function card(cs: ChartSet): string {
   const buttons = !isAdmin
     ? ''
     : [
-        cs.state === 'ready' ? btn('reroll', 'Re-roll monsters') : '',
+        cs.state === 'ready' ? btn('reroll', 'Re-roll') : '',
         busy ? btn('cancel', 'Cancel') : '',
         cs.state === 'error' || cs.state === 'cancelled' ? btn('retry', 'Retry') : '',
         btn('delete', 'Delete', 'danger')

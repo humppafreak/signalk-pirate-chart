@@ -2,7 +2,7 @@
 
 Turn your cruising ground into an old treasure map. Pirate Charts draws a chart
 of any area you choose in the style of a pirate's map: parchment, hand-inked
-coastlines, calligraphic names, sea serpents, pirate ships and compass roses.
+coastlines, calligraphic names, palms and compass roses.
 The coastline is real, so your boat shows in the right place on it, and your
 guests can follow where you are and where you're going.
 
@@ -23,8 +23,10 @@ guests can follow where you are and where you're going.
    chart, which takes a few minutes on a Raspberry Pi.
 5. In Freeboard-SK, open the chart list and switch on your pirate chart.
 
-**Re-roll monsters** redraws the chart with the sea serpents and ships in new
-places, without downloading anything again.
+**Re-roll** redraws the chart with its palms and compass roses in new places,
+without downloading anything again. Pirate ships and sea
+monsters come from the fantasy symbols below, so they sit on your real AIS
+targets and waypoints instead of being painted into the chart.
 
 ## Fantasy symbols (optional)
 

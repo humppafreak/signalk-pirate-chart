@@ -21,7 +21,8 @@ serves it to any chartplotter that reads the Signal K charts resource
 (Freeboard-SK first). The chart is drawn procedurally from real geodata:
 the coastline is real, so the boat's position on the chart is right, but it
 is styled like an old treasure map: parchment, hand-inked coast, ripple
-lines, calligraphic names, sea serpents, ships and compass roses.
+lines, calligraphic names, palms and compass roses. Ships and sea monsters
+are not painted in: Freeboard-SK draws them from the fantasy symbols (§12).
 
 It is for entertaining guests aboard. **It is not for navigation**, and every
 surface that names it (chart description, attribution, web app) says so.
@@ -35,9 +36,10 @@ In scope:
   and serving the result as a chart.
 - Land, coastline, ripples, parchment, place names (towns, islands) and water
   names (seas, bays, straits), all from the downloaded data.
-- **Randomly placed** pirate ships, sea monsters and compass roses in open
-  water, from a per-chart-set seed. A "Re-roll" action redraws them with a
-  new seed without downloading again.
+- **Randomly placed** compass roses in open water and palms on land, from a
+  per-chart-set seed. A "Re-roll" action redraws them with a new seed
+  without downloading again. (Until 2026-12-04 the renderer also painted
+  pirate ships and sea serpents; the fantasy symbols replaced them.)
 - Several chart sets; list, progress, cancel, re-roll, delete.
 
 Not in v1 (see §12): placement from Signal K waypoints (planned v2),
@@ -219,11 +221,15 @@ Land = the canvas minus ocean. Coastline = the non-artificial ocean edges.
 
 ### 6.4 Decorations (v1: random)
 
-A grid of 420 px cells in world px per zoom. Each cell rolls from
-`hash(cell, zoom, seed)`: empty (30%), or a ship, sea serpent, or (z ≤ 10) a
-compass rose, at a hashed spot inside the cell. A candidate is kept only if
-its clearance box holds no land, no label and no other decoration, and it
-lies inside the chart set's bounds. Facing (left/right) is hashed too.
+Compass roses only, at z ≤ 10. A grid of 420 px cells in world px per zoom;
+each cell rolls from `hash(cell, zoom, seed)` and about one in five gets a
+compass rose at a hashed spot inside the cell. A candidate is kept only if
+its clearance box holds no land and no label, and it lies inside the chart
+set's bounds.
+
+Ships and sea monsters are **not** drawn into the chart (Joel, 2026-12-04).
+Freeboard-SK draws them from the fantasy symbols (§12), where they sit on
+real AIS targets, waypoints and notes.
 
 ### 6.5 Labels
 
@@ -255,7 +261,7 @@ parchment halo.
 - Fonts bundled under `assets/fonts/` with their OFL licence files: IM Fell
   English (names), IM Fell English SC (sea names), IM Fell DW Pica Italic
   (islands, bays). No system fonts.
-- Sprites are vector paths in code (serpent, ship, compass rose, palm).
+- Sprites are vector paths in code (compass rose, palm).
 
 ### 6.8 Off the main thread
 

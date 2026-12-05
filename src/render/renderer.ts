@@ -22,18 +22,20 @@ export interface RenderSpec {
 const RIPPLES: Record<0 | 1 | 2, number[]> = { 2: [4, 9, 15, 22, 30], 1: [4, 9, 15], 0: [4] }
 const RIPPLE_DISTANCES = [30, 22, 15, 9, 4]
 const GEOMETRY_CACHE_LIMIT = 400
-const DECORATION_CELL_PX = 420
-const DECORATION_REACH_PX = 90
-const DECORATION_EMPTY = 0.3
+// Compass roses: one 420 px cell in five or so at z <= 10. Ships and sea
+// monsters are not drawn into the chart; Freeboard-SK draws them from the
+// fantasy symbols (AIS targets, waypoints, notes) instead.
+const COMPASS_CELL_PX = 420
+const COMPASS_REACH_PX = 90
+const COMPASS_EMPTY = 0.3
+const COMPASS_CHANCE = 0.18
+const COMPASS_CLEARANCE = 62
 const PALM_CELL_PX = 30
 const PALM_CHANCE = 0.4
 const PALM_MIN_ZOOM = 11
 const COMPASS_MAX_ZOOM = 10
 const LABEL_LAYERS = new Set(['place', 'water_name'])
 const WATER_LAYER = new Set(['water'])
-
-type Kind = 'compass' | 'serpent' | 'ship'
-const CLEARANCE: Record<Kind, number> = { compass: 62, serpent: 58, ship: 42 }
 
 export class TileRenderer {
   private readonly src: MBTiles
@@ -135,7 +137,7 @@ export class TileRenderer {
 
     const labels = this.labels(z)
     if (z >= PALM_MIN_ZOOM) this.drawPalms(ctx, z, ox, oy, W)
-    this.drawDecorations(ctx, z, ox, oy, W, labels)
+    if (z <= COMPASS_MAX_ZOOM) this.drawCompassRoses(ctx, z, ox, oy, W, labels)
     for (const lb of labels) {
       if (lb.box[2] < ox || lb.box[0] > ox + W || lb.box[3] < oy || lb.box[1] > oy + W) continue
       drawLabel(ctx, lb, ox, oy)
@@ -159,28 +161,23 @@ export class TileRenderer {
     return inOcean(this.rings(z, Math.floor(wx / TILE_PX), Math.floor(wy / TILE_PX)), wx, wy)
   }
 
-  private drawDecorations(ctx: SKRSContext2D, z: number, ox: number, oy: number, W: number, labels: Label[]): void {
+  private drawCompassRoses(ctx: SKRSContext2D, z: number, ox: number, oy: number, W: number, labels: Label[]): void {
     const seed = this.spec.seed
     const render = this.zoomRange.get(z)!.render
     const rx0 = render.x0 * TILE_PX, rx1 = (render.x1 + 1) * TILE_PX
     const ry0 = render.y0 * TILE_PX, ry1 = (render.y1 + 1) * TILE_PX
-    const C = DECORATION_CELL_PX
-    for (let cy = Math.floor((oy - DECORATION_REACH_PX) / C); cy <= Math.floor((oy + W + DECORATION_REACH_PX) / C); cy++) {
-      for (let cx = Math.floor((ox - DECORATION_REACH_PX) / C); cx <= Math.floor((ox + W + DECORATION_REACH_PX) / C); cx++) {
-        if (hash(cx, cy, 1000 + z, seed) < DECORATION_EMPTY) continue
+    const C = COMPASS_CELL_PX, c = COMPASS_CLEARANCE
+    for (let cy = Math.floor((oy - COMPASS_REACH_PX) / C); cy <= Math.floor((oy + W + COMPASS_REACH_PX) / C); cy++) {
+      for (let cx = Math.floor((ox - COMPASS_REACH_PX) / C); cx <= Math.floor((ox + W + COMPASS_REACH_PX) / C); cx++) {
+        if (hash(cx, cy, 1000 + z, seed) < COMPASS_EMPTY) continue
+        if (hash(cx, cy, 4000 + z, seed) >= COMPASS_CHANCE) continue
         const wx = (cx + 0.15 + 0.7 * hash(cx, cy, 2000 + z, seed)) * C
         const wy = (cy + 0.15 + 0.7 * hash(cx, cy, 3000 + z, seed)) * C
-        const pick = hash(cx, cy, 4000 + z, seed)
-        const kind: Kind = z <= COMPASS_MAX_ZOOM && pick < 0.18 ? 'compass' : pick < 0.58 ? 'serpent' : 'ship'
-        const c = CLEARANCE[kind]
         if (wx - c < rx0 || wx + c > rx1 || wy - c < ry0 || wy + c > ry1) continue
         if (labels.some((lb) => wx + c > lb.box[0] && wx - c < lb.box[2] && wy + c > lb.box[1] && wy - c < lb.box[3])) continue
         const near = this.ringsInBox(z, wx - c, wy - c, wx + c, wy + c)
         if (!near || coastInBox(near, wx - c, wy - c, wx + c, wy + c) || !this.isOcean(z, wx, wy)) continue
-        const flip = hash(cx, cy, 5000 + z, seed) < 0.5
-        if (kind === 'compass') S.compass(ctx, wx - ox, wy - oy, 46)
-        else if (kind === 'serpent') S.serpent(ctx, wx - ox, wy - oy, 0.9, flip)
-        else S.ship(ctx, wx - ox, wy - oy, 0.95, flip)
+        S.compass(ctx, wx - ox, wy - oy, 46)
       }
     }
   }
