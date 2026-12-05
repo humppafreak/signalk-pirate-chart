@@ -106,6 +106,52 @@ test('a chart set downloads, renders on workers, and becomes ready', async () =>
   rmSync(root, { recursive: true })
 })
 
+test('editing the area downloads only new source tiles and prunes the rest', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pirate-jobs-'))
+  const store = new Store(root)
+  const f = fixtureFetch()
+  let rendered = 0
+  const jobs = new JobRunner(store, { userAgent: 'test', workers: 1, fetchImpl: f.impl, log: () => {}, onChange: () => {}, releaseChart: () => rendered++ })
+  const cs = newChartSet(store, 'Grow me')
+  const full = cs.tiles
+  const setTiles = (tiles: typeof full): void => {
+    const plan = planFromTiles(tiles, 12, 12)
+    Object.assign(store.get(cs.id)!, { tiles: plan.tiles, bounds: plan.bounds })
+  }
+  const ready = (renders: number) => waitFor(() => store.get(cs.id)!.state === 'ready' && rendered === renders)
+  const cached = (): number => sourceCount(store.paths(cs.id).source)
+
+  // One render tile: a 3x3 ring of source tiles.
+  setTiles({ x0: full.x0, y0: full.y0, x1: full.x0, y1: full.y0 })
+  jobs.enqueue(cs.id)
+  await ready(1)
+  assert.equal(f.count(), 9)
+
+  // Grown to 2x2: only the 7 new source tiles of the 4x4 ring are fetched.
+  setTiles(full)
+  jobs.enqueue(cs.id)
+  await ready(2)
+  assert.equal(f.count(), 16)
+  assert.equal(cached(), 16)
+  assert.equal(store.get(cs.id)!.seed, 42)
+
+  // Shrunk back: nothing is fetched and the cache keeps only the 9 it needs.
+  setTiles({ x0: full.x0, y0: full.y0, x1: full.x0, y1: full.y0 })
+  jobs.enqueue(cs.id)
+  await ready(3)
+  assert.equal(f.count(), 16)
+  assert.equal(cached(), 9)
+  jobs.stop()
+  rmSync(root, { recursive: true })
+})
+
+const sourceCount = (file: string): number => {
+  const db = new DatabaseSync(file, { readOnly: true })
+  const n = (db.prepare('SELECT COUNT(*) AS n FROM tiles').get() as { n: number }).n
+  db.close()
+  return Number(n)
+}
+
 test('cancelling marks the chart set cancelled and leaves no temp file', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pirate-jobs-'))
   const store = new Store(root)

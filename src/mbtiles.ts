@@ -40,6 +40,23 @@ export class MBTiles {
     this.qPut.run(z, x, tmsRow(z, y), data)
   }
 
+  /** Delete every tile not in `keep` (XYZ). Returns how many were deleted. */
+  retainOnly(keep: Iterable<[number, number, number]>): number {
+    const wanted = new Set<string>()
+    for (const [z, x, y] of keep) wanted.add(`${z}/${x}/${tmsRow(z, y)}`)
+    const rows = this.db.prepare('SELECT zoom_level AS z, tile_column AS x, tile_row AS r FROM tiles').all() as Array<{ z: number; x: number; r: number }>
+    const del = this.db.prepare('DELETE FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?')
+    let n = 0
+    this.begin()
+    for (const { z, x, r } of rows) {
+      if (wanted.has(`${z}/${x}/${r}`)) continue
+      del.run(z, x, r)
+      n++
+    }
+    this.commit()
+    return n
+  }
+
   totalBytes(): number {
     const row = this.db.prepare('SELECT COALESCE(SUM(LENGTH(tile_data)), 0) AS n FROM tiles').get() as { n: number }
     return Number(row.n)

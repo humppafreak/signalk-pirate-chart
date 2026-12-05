@@ -87,6 +87,15 @@ export function snapRect(rect: LonLatRect, z: number): TileRange {
   return { x0, y0, x1: Math.max(x0, x1), y1: Math.max(y0, y1) }
 }
 
+/**
+ * A rectangle just inside snapped bounds, so snapping it again at the same
+ * zoom gives the same tiles (exact tile edges can round onto the next tile).
+ */
+export function rectInside([west, south, east, north]: [number, number, number, number]): LonLatRect {
+  const inset = 1e-9
+  return { west: west + inset, south: south + inset, east: east - inset, north: north - inset }
+}
+
 export function rangeBounds(r: TileRange, z: number): [number, number, number, number] {
   return [tileXToLon(r.x0, z), tileYToLat(r.y1 + 1, z), tileXToLon(r.x1 + 1, z), tileYToLat(r.y0, z)]
 }

@@ -1,6 +1,6 @@
 import './style.css'
 import type { ChartSet } from '../../src/shared/types'
-import { ApiError, chartSetAction, createChartSet, deleteChartSet, listChartSets, loginStatus } from './api'
+import { ApiError, chartSetAction, createChartSet, deleteChartSet, listChartSets, loginStatus, updateChartSet } from './api'
 import { openSelector } from './selector'
 import { openSettings } from './settings'
 
@@ -28,6 +28,7 @@ function card(cs: ChartSet): string {
   const buttons = !isAdmin
     ? ''
     : [
+        busy ? '' : btn('edit', 'Edit'),
         cs.state === 'ready' ? btn('reroll', 'Re-roll') : '',
         busy ? btn('cancel', 'Cancel') : '',
         cs.state === 'error' || cs.state === 'cancelled' ? btn('retry', 'Retry') : '',
@@ -68,6 +69,17 @@ async function showList(): Promise<void> {
     b.addEventListener('click', async () => {
       const id = b.dataset.id!
       const act = b.dataset.act!
+      const cs = sets.find((s) => s.id === id)
+      if (act === 'edit' && cs) {
+        window.clearTimeout(pollTimer)
+        openSelector(
+          app,
+          async ({ name, plan }) => void (await updateChartSet(id, name, plan.minzoom, plan.maxzoom, plan.tiles)),
+          () => void showList(),
+          { name: cs.name, minzoom: cs.minzoom, maxzoom: cs.maxzoom, bounds: cs.bounds }
+        )
+        return
+      }
       try {
         if (act === 'delete') {
           if (!confirm('Delete this pirate chart and its downloaded data?')) return

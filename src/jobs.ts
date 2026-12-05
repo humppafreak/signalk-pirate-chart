@@ -6,7 +6,7 @@ import { STYLE_VERSION } from './render/constants'
 import { renderTiles, type TileKey } from './render/pool'
 import { planFromTiles } from './shared/grid'
 import { ATTRIBUTION, type ChartSet } from './shared/types'
-import { downloadSource, resolveTileUrl, type Fetch } from './source/openfreemap'
+import { downloadSource, resolveTileUrl, sourceTileList, type Fetch } from './source/openfreemap'
 import type { Store } from './store'
 
 const PROGRESS_SAVE_MS = 2000
@@ -110,6 +110,9 @@ export class JobRunner {
     let lastSave = 0
     try {
       cache.setMetadata({ format: 'pbf', attribution: ATTRIBUTION, tileUrl: cs.source.tileUrl! })
+      // After an edit, tiles outside the new area are dropped, so the size cap
+      // counts only this chart's own tiles. Tiles still inside are reused.
+      cache.retainOnly(sourceTileList(plan))
       await downloadSource(plan, cs.source.tileUrl!, cache, {
         userAgent: this.opts.userAgent,
         signal,

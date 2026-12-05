@@ -150,6 +150,17 @@ module.exports = (app: ServerAPI): Plugin => {
     return { name, minzoom, maxzoom, tiles: { x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 } }
   }
 
+  const BUSY = ['queued', 'downloading', 'rendering']
+
+  /** A validated create/edit body and its plan, or an error message. */
+  const parsePlan = (body: unknown): { req: CreateChartSetRequest; plan: ReturnType<typeof planFromTiles> } | string => {
+    const req = parseCreate(body)
+    if (typeof req === 'string') return req
+    const plan = planFromTiles(req.tiles, req.minzoom, req.maxzoom)
+    if (!plan.withinBudget) return `${plan.sourceTotal} source tiles is over the limit`
+    return { req, plan }
+  }
+
   const plugin: Plugin = {
     id: PLUGIN_ID,
     name: 'Pirate Charts',
@@ -258,10 +269,9 @@ module.exports = (app: ServerAPI): Plugin => {
 
       router.post('/api/chartsets', (req: Request, res: Response) => {
         if (notRunning(res)) return
-        const parsed = parseCreate(req.body)
-        if (typeof parsed === 'string') return void res.status(400).json({ error: parsed })
-        const plan = planFromTiles(parsed.tiles, parsed.minzoom, parsed.maxzoom)
-        if (!plan.withinBudget) return void res.status(400).json({ error: `${plan.sourceTotal} source tiles is over the limit` })
+        const result = parsePlan(req.body)
+        if (typeof result === 'string') return void res.status(400).json({ error: result })
+        const { req: parsed, plan } = result
         const cs: ChartSet = {
           id: chartSetId(parsed.name, (id) => store!.has(id)),
           name: parsed.name,
@@ -282,6 +292,31 @@ module.exports = (app: ServerAPI): Plugin => {
         store!.save(cs)
         jobs!.enqueue(cs.id)
         res.status(201).json(cs)
+      })
+
+      // Rename, and/or change the area or zoom range. The id and seed stay, so
+      // charts in use keep their reference and the unchanged part draws the
+      // same; only source tiles the chart doesn't have yet are downloaded.
+      router.put('/api/chartsets/:id', (req: Request, res: Response) => {
+        if (notRunning(res)) return
+        const cs = store!.get(String(req.params.id))
+        if (!cs) return void res.status(404).json({ error: 'not found' })
+        if (BUSY.includes(cs.state)) return void res.status(409).json({ error: 'cancel the running job before editing this chart' })
+        const result = parsePlan(req.body)
+        if (typeof result === 'string') return void res.status(400).json({ error: result })
+        const { req: parsed, plan } = result
+        const sameArea =
+          plan.minzoom === cs.minzoom && plan.maxzoom === cs.maxzoom && JSON.stringify(plan.tiles) === JSON.stringify(cs.tiles)
+        cs.name = parsed.name
+        if (sameArea) {
+          store!.save(cs)
+          status()
+          return void res.json(cs)
+        }
+        Object.assign(cs, { minzoom: plan.minzoom, maxzoom: plan.maxzoom, snapZoom: plan.snapZoom, tiles: plan.tiles, bounds: plan.bounds })
+        store!.save(cs)
+        jobs!.enqueue(cs.id)
+        res.json(store!.get(cs.id))
       })
 
       const action = (path: string, fn: (cs: ChartSet) => string | void): void => {
@@ -306,7 +341,7 @@ module.exports = (app: ServerAPI): Plugin => {
         jobs!.enqueue(cs.id)
       })
       action('cancel', (cs) => {
-        if (!['queued', 'downloading', 'rendering'].includes(cs.state)) return 'nothing to cancel'
+        if (!BUSY.includes(cs.state)) return 'nothing to cancel'
         jobs!.cancel(cs.id)
       })
 

@@ -40,7 +40,8 @@ In scope:
   per-chart-set seed. A "Re-roll" action redraws them with a new seed
   without downloading again. (Until 2026-12-04 the renderer also painted
   pirate ships and sea serpents; the fantasy symbols replaced them.)
-- Several chart sets; list, progress, cancel, re-roll, delete.
+- Several chart sets; list, progress, cancel, edit (name, area, zooms), re-roll,
+  delete.
 
 Not in v1 (see §12): placement from Signal K waypoints (planned v2),
 lighthouses/reefs/depth, user-editable styles, vector output.
@@ -132,7 +133,15 @@ Plain HTML + JS (no framework), Leaflet with OpenStreetMap raster tiles, like
 charts-provider-simple's area pickers.
 
 - **List view:** chart sets with state, a progress bar while downloading or
-  rendering, and actions: Re-roll, Cancel, Delete (with confirm).
+  rendering, and actions: Edit, Re-roll, Cancel, Delete (with confirm).
+- **Edit** (Joel, 2026-12-04: grow a chart drawn too small without deleting
+  it): reopens the new-chart view filled in with the chart's name, zooms and
+  area, the current area outlined (dashed) while a new rectangle is drawn.
+  Hidden while a job runs. A rename alone just saves; a changed area or zoom
+  range re-queues the chart. The id (Freeboard-SK's reference) and seed stay,
+  so the unchanged part draws the same, and the old chart keeps being served
+  until the new one is swapped in. The selector reopens on
+  `rectInside(bounds)`, which snaps back to the same tiles.
 - **New chart set:** a world map with the `snapZoom` grid drawn; drag a
   rectangle (snaps per §4.2), name, min/max zoom selectors (defaults 9 / 13),
   budget meter (§4.3), Create.
@@ -180,7 +189,10 @@ self-hosted OpenMapTiles, can be added without touching the renderer.
 Downloaded tiles are kept per chart set in `source.mbtiles` (format `pbf`, the
 bytes as received). Re-roll, Retry-render and renderer upgrades re-render from
 it **offline**. A download interrupted by a restart resumes by skipping tiles
-already stored; it never re-fetches a stored tile.
+already stored; it never re-fetches a stored tile. After an edit, the same
+rule means only the new area's tiles are fetched; tiles outside the new area
+are deleted from the cache first, so the 50 MB cap counts only the chart's own
+tiles.
 
 ## 6. Rendering
 
@@ -307,6 +319,7 @@ Under `/plugins/signalk-pirate-chart`:
 | GET | `/api/chartsets` | read | list |
 | GET | `/api/chartsets/:id` | read | one, with progress |
 | POST | `/api/chartsets` | admin | create (`name`, `minzoom`, `maxzoom`, `tiles`); validates grid + budget; queues |
+| PUT | `/api/chartsets/:id` | admin | edit: same body and checks as create; 409 while a job runs; re-queues when area or zooms change |
 | POST | `/api/chartsets/:id/reroll` | admin | new seed, re-render from cache |
 | POST | `/api/chartsets/:id/retry` | admin | resume download / render after error |
 | POST | `/api/chartsets/:id/cancel` | admin | stop the running job |
@@ -535,10 +548,13 @@ Unit (`node --test`):
   (paths are built from neighbours in a different order); the test bounds it at
   ≤ 6/255 per channel and < 1% of edge pixels.
 - Provider: lists only ready chart sets; tile route 200/404; atomic re-roll.
+- Edit: growing an area fetches only the new source tiles; shrinking fetches
+  nothing and prunes the cache; the seed is kept. Reopening a chart's bounds
+  snaps back to its tiles.
 
 End-to-end (manual, before each release): on an independent dev server, create
 a small chart set, watch progress, open it in Freeboard-SK at min and max
-zoom, re-roll, delete.
+zoom, edit (grow the area), re-roll, delete.
 
 ## 15. Assumptions and defaults
 

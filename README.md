@@ -23,6 +23,11 @@ guests can follow where you are and where you're going.
    chart, which takes a few minutes on a Raspberry Pi.
 5. In Freeboard-SK, open the chart list and switch on your pirate chart.
 
+**Edit** changes a chart's name, zoom range or area: draw a new rectangle
+(the dashed outline shows the current area). Only map data the chart doesn't
+already have is downloaded, the part you had looks the same, and the old chart
+stays on screen until the new one is ready.
+
 **Re-roll** redraws the chart with its palms and compass roses in new places,
 without downloading anything again. Pirate ships and sea
 monsters come from the fantasy symbols below, so they sit on your real AIS

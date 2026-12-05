@@ -32,6 +32,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const listChartSets = () => call<ChartSet[]>('GET', '/chartsets')
 export const createChartSet = (name: string, minzoom: number, maxzoom: number, tiles: TileRange) =>
   call<ChartSet>('POST', '/chartsets', { name, minzoom, maxzoom, tiles })
+export const updateChartSet = (id: string, name: string, minzoom: number, maxzoom: number, tiles: TileRange) =>
+  call<ChartSet>('PUT', `/chartsets/${encodeURIComponent(id)}`, { name, minzoom, maxzoom, tiles })
 export const chartSetAction = (id: string, action: 'reroll' | 'retry' | 'cancel') => call<ChartSet>('POST', `/chartsets/${encodeURIComponent(id)}/${action}`)
 export const deleteChartSet = (id: string) => call<void>('DELETE', `/chartsets/${encodeURIComponent(id)}`)
 export const getSettings = () => call<PluginSettings>('GET', '/settings')

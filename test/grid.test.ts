@@ -5,6 +5,7 @@ import {
   planFromRect,
   planFromTiles,
   rangeAtZoom,
+  rectInside,
   snapRect,
   snapZoomFor,
   tmsRow,
@@ -91,4 +92,11 @@ test('zoom range validation', () => {
   assert.equal(isValidZoomRange(9, 15), false)
   assert.equal(isValidZoomRange(12, 9), false)
   assert.equal(isValidZoomRange(9.5, 12), false)
+})
+
+test('an edited chart reopens on the same tiles: snapping rectInside(bounds) is stable', () => {
+  for (const [min, max] of [[9, 13], [5, 5], [12, 14], [10, 11]]) {
+    const plan = planFromRect(KEYS, min, max)
+    assert.deepEqual(planFromRect(rectInside(plan.bounds), min, max).tiles, plan.tiles, `${min}-${max}`)
+  }
 })

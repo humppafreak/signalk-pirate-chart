@@ -7,6 +7,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   planFromRect,
+  rectInside,
   snapZoomFor,
   tileXToLon,
   tileYToLat,
@@ -25,7 +26,20 @@ export interface SelectorResult {
   plan: ChartPlan
 }
 
-export function openSelector(host: HTMLElement, onCreate: (r: SelectorResult) => Promise<void>, onClose: () => void): void {
+/** An existing chart to edit: the selector opens on it, filled in. */
+export interface SelectorStart {
+  name: string
+  minzoom: number
+  maxzoom: number
+  bounds: [number, number, number, number]
+}
+
+export function openSelector(
+  host: HTMLElement,
+  onSubmit: (r: SelectorResult) => Promise<void>,
+  onClose: () => void,
+  editing?: SelectorStart
+): void {
   host.innerHTML = `
     <section class="selector">
       <div class="toolbar">
@@ -43,7 +57,7 @@ export function openSelector(host: HTMLElement, onCreate: (r: SelectorResult) =>
       <p class="hint" id="sel-cover"></p>
       <div class="actions">
         <button id="sel-cancel">Cancel</button>
-        <button id="sel-create" class="primary" disabled>Create chart</button>
+        <button id="sel-create" class="primary" disabled>${editing ? 'Save changes' : 'Create chart'}</button>
       </div>
       <p id="sel-error" class="error" hidden></p>
     </section>`
@@ -51,10 +65,12 @@ export function openSelector(host: HTMLElement, onCreate: (r: SelectorResult) =>
   const $ = <T extends HTMLElement>(id: string) => host.querySelector<T>('#' + id)!
   const minSel = $<HTMLSelectElement>('sel-min')
   const maxSel = $<HTMLSelectElement>('sel-max')
+  const [firstMin, firstMax] = editing ? [editing.minzoom, editing.maxzoom] : [DEFAULT_MIN, DEFAULT_MAX]
   for (let z = MIN_ZOOM; z <= MAX_ZOOM; z++) {
-    minSel.add(new Option(String(z), String(z), z === DEFAULT_MIN, z === DEFAULT_MIN))
-    maxSel.add(new Option(String(z), String(z), z === DEFAULT_MAX, z === DEFAULT_MAX))
+    minSel.add(new Option(String(z), String(z), z === firstMin, z === firstMin))
+    maxSel.add(new Option(String(z), String(z), z === firstMax, z === firstMax))
   }
+  if (editing) $<HTMLInputElement>('sel-name').value = editing.name
 
   const map = L.map($('sel-map'), { minZoom: 2, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1, worldCopyJump: false }).setView([25, -80], 4)
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -64,7 +80,7 @@ export function openSelector(host: HTMLElement, onCreate: (r: SelectorResult) =>
   }).addTo(map)
 
   const grid = L.layerGroup().addTo(map)
-  let drawn: LonLatRect | undefined
+  let drawn: LonLatRect | undefined = editing ? rectInside(editing.bounds) : undefined
   let snappedLayer: L.Rectangle | undefined
   let dragLayer: L.Rectangle | undefined
   let plan: ChartPlan | undefined
@@ -81,7 +97,7 @@ export function openSelector(host: HTMLElement, onCreate: (r: SelectorResult) =>
     $('sel-hint').textContent = drawing
       ? 'Drag a rectangle over the area you want.'
       : drawn
-        ? 'The red rectangle is your chart, snapped to the grid. Draw again to change it.'
+        ? `The red rectangle is your chart, snapped to the grid. Draw again to change it${editing ? ' (the dashed outline is its current area)' : ''}.`
         : 'Pan and zoom to your cruising ground, press Draw area, then drag a rectangle.'
   }
 
@@ -184,7 +200,7 @@ export function openSelector(host: HTMLElement, onCreate: (r: SelectorResult) =>
     btn.disabled = true
     $('sel-error').hidden = true
     try {
-      await onCreate({ name: $<HTMLInputElement>('sel-name').value.trim(), plan })
+      await onSubmit({ name: $<HTMLInputElement>('sel-name').value.trim(), plan })
       map.remove()
       onClose()
     } catch (e) {
@@ -193,5 +209,11 @@ export function openSelector(host: HTMLElement, onCreate: (r: SelectorResult) =>
       btn.disabled = false
     }
   })
-  drawGrid()
+  if (editing) {
+    const [w, s, e, n] = editing.bounds
+    // The chart's current area stays outlined while a new one is drawn.
+    L.rectangle([[s, w], [n, e]], { color: '#3a2412', weight: 1.5, dashArray: '6 4', fill: false, interactive: false }).addTo(map)
+    map.fitBounds([[s, w], [n, e]], { padding: [30, 30] })
+    refresh()
+  } else drawGrid()
 }
