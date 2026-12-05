@@ -8,41 +8,51 @@ guests can follow where you are and where you're going.
 
 **Decorative only. Not for navigation.**
 
+![A pirate chart of Tavernier in Freeboard-SK, with pirate ships for AIS targets and a route ending at an X](docs/screenshots/1_chart.jpg)
+
 ## Using it
 
 1. Install **Pirate Charts** from the Signal K App Store. It's enabled
    automatically.
-2. Open it from the server's **Webapps** page (you need to sign in as an
-   administrator to create charts).
+2. Open it from the server's **Webapps** page. You need to sign in as an
+   administrator to make charts or change settings; other users can see the
+   list.
 3. Press **New pirate chart**, give it a name and choose the zoom range. Then
    pick the area as squares of the grid drawn on the map: click a square to
    add or remove it, or press **Select area** and drag a rectangle to add many
    at once (**Clear all** starts over). The area can be any shape, so you can
-   follow a coastline or a chain of islands. The meter shows how big the
+   follow a coastline or a chain of islands. Outside your squares there is no
+   pirate chart, so your other charts show there. The meter shows how big the
    download is; one chart can use up to 3,000 map tiles, so for a big area
    lower the top zoom, pick fewer squares, or make several charts.
 4. Press **Create chart**. The plugin downloads the map data and draws the
    chart, which takes a few minutes on a Raspberry Pi.
 5. In Freeboard-SK, open the chart list and switch on your pirate chart.
 
-**Edit** changes a chart's name, zoom range or area: add or remove squares as
-when you made it. Only map data the chart doesn't
-already have is downloaded, the part you had looks the same, and the old chart
-stays on screen until the new one is ready.
+Each chart in the list has these buttons:
 
-**Re-roll** redraws the chart with its palms and compass roses in new places,
-without downloading anything again. Pirate ships and sea
-monsters come from the fantasy symbols below, so they sit on your real AIS
-targets and waypoints instead of being painted into the chart.
+- **Edit** changes its name, zoom range or area: add or remove squares as when
+  you made it. Only map data the chart doesn't already have is downloaded, the
+  part you had looks the same, and the old chart stays on screen until the new
+  one is ready.
+- **Re-roll** redraws it with its palms (on land, close in) and compass roses
+  (in open water, zoomed out) in new places, without downloading anything
+  again.
+- **Cancel** while it's downloading or drawing, **Retry** if it failed or was
+  cancelled, and **Delete**.
+
+Pirate ships and sea monsters aren't painted into the chart. They come from
+the fantasy symbols below, so they sit on your real AIS targets and waypoints.
 
 ## Fantasy symbols (optional)
 
 Pirate Charts can also make Freeboard-SK's markers piratey. Every symbol is off
 by default. Turn them on in the web app's **Configuration** page (open Pirate
-Charts from the Webapps page and press **Configuration**). The page shows each symbol at the size
-Freeboard-SK draws it, with its own switch, and **Select all** / **Clear all**
-for each group. The **i** button under a symbol opens a **Scale** slider: 50 is
-the normal size, 100 doubles it, 0 halves it.
+Charts from the Webapps page and press **Configuration**). The page shows each
+symbol at the size Freeboard-SK draws it, with its own switch, and **Select
+all** / **Clear all** for each group. The **i** button under a symbol opens a
+**Scale** slider: 50 is the normal size, 100 doubles it, 0 halves it. Press
+**Save** when you're done.
 
 - **Fantasy route, waypoint and vessel symbols**: a Jolly Roger at the start of
   a route, a big red X at the end, a pointing hand along each leg, your own
@@ -53,7 +63,9 @@ the normal size, 100 doubles it, 0 halves it.
 - **AIS targets as pirate ships**: every AIS target becomes a ship chosen
   by its vessel type: sloops, treasure galleons, merchant fluyts, rum barges,
   whalers, navy men-o'-war, oared galleys, and a kraken for "other". Ships with
-  no recent report become ghost ships. Moored targets stay as dots.
+  no recent report become ghost ships, your buddies fly allied colors, and
+  the target you select is seen through a spyglass. Moored targets stay as
+  dots.
 
 Things to know:
 
