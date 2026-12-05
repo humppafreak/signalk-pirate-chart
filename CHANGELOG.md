@@ -3,6 +3,17 @@
 Release notes for each version are on the
 [GitHub Releases page](https://github.com/joelkoz/signalk-pirate-chart/releases).
 
+## 0.10.0
+
+- **Pirate Mode widget** for Freeboard-SK. One tap shows your pirate chart and
+  turns the fantasy symbols on; another tap puts them away. Reload
+  Freeboard-SK to see the symbols change.
+
+- **Use Fantasy Symbols** switch at the top of the Configuration page. Turn it
+  off to stop serving every fantasy symbol at once; each symbol keeps its own
+  setting for when you turn it back on. It starts on, so symbols you already
+  switched on stay on.
+
 ## 0.9.0
 
 First release. Decorative only: not for navigation.

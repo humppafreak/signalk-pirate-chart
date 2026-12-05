@@ -1,6 +1,6 @@
 {
   "name": "signalk-pirate-chart",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Generate a decorative pirate-style chart of any area, from real coastlines, and serve it to your chartplotter. Not for navigation.",
   "main": "plugin/index.js",
   "scripts": {
@@ -18,6 +18,7 @@
     "signalk-node-server-plugin",
     "signalk-webapp",
     "signalk-category-chart-plotters",
+    "signalk-category-plotter-extensions",
     "signalk",
     "charts",
     "chart-provider",
@@ -40,7 +41,7 @@
         "chart-plotters"
       ],
       "author": "Joel Kozikowski",
-      "description": "Turn any cruising ground into an old treasure map: real coastlines drawn on parchment, with palms and compass roses, served as a chart for Freeboard-SK. Optional fantasy symbols turn AIS targets into pirate ships and route and waypoint markers into treasure-map icons. Decorative only, not for navigation."
+      "description": "Turn any cruising ground into an old treasure map: real coastlines drawn on parchment, with palms and compass roses, served as a chart for Freeboard-SK. Optional fantasy symbols turn AIS targets into pirate ships and route and waypoint markers into treasure-map icons, and a Pirate Mode widget switches it all on and off in one tap. Decorative only, not for navigation."
     }
   },
   "files": [
@@ -74,6 +75,7 @@
     "@types/leaflet": "^1.9.23",
     "@types/node": "^22.20.7",
     "leaflet": "^1.9.4",
+    "signalk-plotterext-bus": "^0.29.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.1"
   }
