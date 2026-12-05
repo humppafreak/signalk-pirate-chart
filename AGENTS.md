@@ -22,10 +22,10 @@ src/
   mvt.ts              minimal vector-tile decoder (dependency-free, CommonJS)
   shared/grid.ts      tile math, snapping, budget: imported by server AND web app
   shared/types.ts     ChartSet and API types shared with the web app
-  shared/settings.ts  plugin settings: config schema text, defaults, validation (server AND web app)
+  shared/settings.ts  plugin settings model, defaults, validation, scale factor (server AND web app)
   source/openfreemap.ts  the downloader; enforces the source's terms
   render/             renderer: geometry, noise, sprites, labels, fonts, worker pool
-  symbols/            fantasy symbols: catalog (fixed UUIDs) + Symbols API provider
+  symbols/            fantasy symbols: catalog (groups, fixed UUIDs) + Symbols API provider
 web/                  web app (plain TS + Leaflet, built by Vite)
 assets/               app icon, bundled OFL fonts, symbols/*.svg
 test/                 node --test suites; test/fixtures holds real OpenMapTiles data
@@ -71,6 +71,8 @@ public/, plugin/      build output (gitignored)
 9. **Symbols:** UUIDs in `src/symbols/catalog.ts` never change once released.
    Every SVG declares `width`, `height` and `viewBox` matching its catalog size.
    Anything FSK rotates points its bow at 12 o'clock (no side profiles).
+   The configuration page is built from the catalog: add a symbol (or group)
+   there and nowhere else.
 
 ## Conventions
 

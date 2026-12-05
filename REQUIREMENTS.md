@@ -313,6 +313,8 @@ Under `/plugins/signalk-pirate-chart`:
 | DELETE | `/api/chartsets/:id` | admin | remove the chart set and its files |
 | GET | `/api/settings` | read | the plugin settings (§10) |
 | PUT | `/api/settings` | admin | partial update; validated, saved with `app.savePluginOptions`, applied without a restart |
+| GET | `/api/symbols` | read | the symbol catalog by group, for the configuration page (§10) |
+| GET | `/api/symbols/:id.svg` | read | a symbol's art at catalog size, enabled or not (the page's previews) |
 | GET | `/charts/:id/:z/:x/:y` | read | tile |
 
 "read" = any signed-in user, via `router.access('readonly')`; "admin" = routes
@@ -329,19 +331,35 @@ re-queued (download resumes; render restarts).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `fantasySymbols` | `false` | route, own-vessel, waypoint, anchorage overrides + picker symbols (§12) |
-| `aisPirateShips` | `false` | AIS targets as pirate ships (§12) |
+| `symbols.<id>.enabled` | `false` | serve this symbol to Freeboard-SK (§12) |
+| `symbols.<id>.scale` | `50` | extra size, 0–100: factor `2^((scale − 50) / 50)`, so 0 = ½, 50 = as drawn, 100 = 2× |
 | `renderWorkers` | `0` (auto) | worker threads for rendering |
 
-The same settings are editable in two places: the server's Plugin Config
-screen and the web app's **Settings** page (Joel, 2026-12-04: one central place
-to configure the plugin). Both write the plugin's own configuration file, so
-there is one source of truth. Titles and descriptions come from one shared
-definition (`src/shared/settings.ts`), used by the config schema and the web
-app alike. A save from the Plugin Config screen restarts the plugin; a save
-from the web app applies at once: the switches change what the symbols
-provider lists and serves, and a new thread count applies from the next
-render.
+Every setting lives on the web app's **Configuration** page (Joel, 2026-12-04:
+one central place to configure the plugin). The server's Plugin Config screen
+has no fields; its schema description tells the user to open the web app and
+press Configuration (no link needed, Joel 2026-12-04). The page's URL is
+`/signalk-pirate-chart/#settings`, so a reload keeps it open.
+
+- The page is **data-driven**: it is built from `GET /api/symbols`, which the
+  server derives from the catalog (`SYMBOL_GROUPS` and `SYMBOLS` in
+  `src/symbols/catalog.ts`). Adding a symbol or a group to the catalog adds it
+  to the page with no web app change.
+- One box per group, with **Select all** and **Clear all**. In each box, a grid
+  cell per symbol: the art at the size Freeboard-SK draws it (catalog size ×
+  catalog scale × the scale factor, live as the slider moves), the id of the
+  built-in it replaces (or the symbol's own id with a "new" tag for picker
+  symbols), a switch, and an **i** button that opens a **Scale** slider
+  (0–100, default 50).
+- Edits are a draft until **Save**. Save writes the whole settings object with
+  `app.savePluginOptions` and applies it at once (no plugin restart): the
+  provider lists and serves the new set, and a new thread count applies from
+  the next render. Users reload Freeboard-SK to see symbol changes.
+- `settingsFrom` gives every catalog id an entry (missing or malformed →
+  default) and drops ids no longer in the catalog. `PUT` rejects unknown ids.
+- A save from the Plugin Config screen restarts the plugin but keeps the
+  settings: the admin UI resubmits the saved configuration, extra keys
+  included.
 
 ## 11. Performance targets
 
@@ -360,7 +378,7 @@ render.
 
 | # | Decision | Recommendation | Alternative |
 |---|---|---|---|
-| S1 | How the option is exposed | **DECIDED 2026-12-04: two switches, both off by default**: "Fantasy route, waypoint and vessel symbols" (route markers, own vessel) and "Show AIS targets as pirate ships" | One switch for everything |
+| S1 | How the option is exposed | **DECIDED 2026-12-04, then refined the same day: per-symbol switches, all off by default**, in two groups: "Fantasy route, waypoint and vessel symbols" and "AIS targets as pirate ships" (§10). It started as one switch per group. | One switch for everything |
 | S2 | Where symbol SVGs are served | **DECIDED 2026-12-04: a public route outside `/plugins`** (`/signalk/pirate-chart/symbols/<file>.svg`), as Symbol Manager does | `/plugins/...` with `router.access('readonly')`, like the tiles |
 | S3 | Vessel size (barque vs sloop by length) | **DECIDED 2026-12-04: by AIS class only; no FSK issue** | Size-aware AIS overrides via an FSK change |
 | S4 | Picker symbols | **DECIDED 2026-12-04: also offer picker symbols** (aliased `custom:pirate-<id>`) in FSK's waypoint and note pickers | Overrides only |
@@ -369,7 +387,7 @@ Reasoning:
 - **S1:** these overrides change markers in *every* view for *every* user of the
   server, not just when a pirate chart is shown, and FSK is many owners'
   navigation display. Route and own-vessel markers are cosmetic. Replacing AIS
-  targets changes how traffic looks, so it gets its own, separate switch.
+  targets changes how traffic looks, so it gets its own, separate group.
 - **S2:** if the SVG route were admin-only (servers before 2.38, which lack
   `access()`), non-admin users would get *invisible AIS targets*. A missing
   chart tile is cosmetic; a missing AIS icon isn't. A public route works on
@@ -381,11 +399,11 @@ Reasoning:
 
 ### 12.1 Behaviour
 
-- The plugin registers a `symbols` resource provider the first time a switch
-  is on (at start, or when the web app turns one on). Turning both off from
-  the web app leaves it registered but listing nothing; the next plugin
+- The plugin registers a `symbols` resource provider the first time a symbol
+  is enabled (at start, or when the web app enables one). Disabling them all
+  from the web app leaves it registered but listing nothing; the next plugin
   restart drops it. FSK loads symbols at startup, so users reload FSK after a
-  change (say so in the setting descriptions and README).
+  change (the configuration page and README say so).
 - Every symbol carries:
   - a **fixed UUID** (a constant in code, never regenerated), so references
     stay stable across versions;
@@ -398,14 +416,19 @@ Reasoning:
   17 overrides (3 route markers, own vessel, 11 AIS classes, the generic
   `waypoint`, and `anchorage` as the one POI exception) and 14 picker symbols.
   `ais_other` is a kraken.
-- **Which switch:** AIS overrides belong to "Show AIS targets as pirate ships".
+- **Which group:** AIS overrides belong to "AIS targets as pirate ships".
   Everything else (route markers, own vessel, `waypoint`, `anchorage`, and the
-  picker symbols) belongs to the other switch, renamed "Fantasy route,
-  waypoint and vessel symbols" (Joel, 2026-12-04). That switch also restyles
-  the user's real waypoints and notes, through `waypoint` and `anchorage`.
-- Turning a switch off removes its symbols. A waypoint or note that a user
-  gave a `custom:pirate-*` icon then falls back to FSK's default marker until
-  the switch is on again. The README says so.
+  picker symbols) belongs to "Fantasy route, waypoint and vessel symbols".
+  `waypoint` and `anchorage` restyle the user's real waypoints and notes.
+- Disabling a symbol removes it. A waypoint or note that a user gave a
+  `custom:pirate-*` icon then falls back to FSK's default marker until that
+  symbol is enabled again. The README says so.
+- **Scale** (§10) is applied to the SVG, not to the resource's `scale`: the
+  route rewrites the root element's `width`/`height` and the resource's
+  `anchor` is multiplied by the same factor (anchors are in SVG pixels). That
+  way it also works for `vessel-self`, whose `scale` FSK ignores. A changed
+  scale adds `&s=<scale>` to the `url`, so a cached copy at the old size is
+  never drawn.
 - Fields per the Symbols API: `uuid`, `alias`, `name`, `description`,
   `mediaType: image/svg+xml`, `url`, `roles`, `scale`, `anchor`, `timestamp`
   (the plugin build time). Anchors sit where the built-in's do, so markers
@@ -426,11 +449,11 @@ Reasoning:
 - `getResource` accepts a uuid, a qualified alias, or an unqualified id that is
   unique within this provider; anything else is a 404 (or 400 when ambiguous).
   `setResource` / `deleteResource` reject.
-- The catalog is `src/symbols/catalog.ts` (ids, fixed UUIDs, switch, roles,
-  size, scale, anchor). SVGs are static files in `assets/symbols/<id>.svg`,
+- The catalog is `src/symbols/catalog.ts` (groups; per symbol: id, fixed UUID,
+  group, roles, size, scale, anchor). SVGs are static files in `assets/symbols/<id>.svg`,
   written by hand (no user uploads, so nothing to sanitise). The `url` carries
   `?v=<plugin version>` so new art in an upgrade isn't hidden by caches. The route serves only names from that set.
-  It answers 404 while the plugin is stopped or the matching switch is off,
+  It answers 404 while the plugin is stopped or the symbol is disabled,
   because `app.get` routes outlive a plugin stop.
 
 ### 12.2 Art rules
@@ -470,13 +493,16 @@ Reasoning:
 
 ### 12.4 Tests
 
-- The provider lists only the symbols of the switches that are on, keyed by
-  UUID; lookups by uuid, qualified alias and unique bare id work; ambiguous and
+- The provider lists only enabled symbols, keyed by UUID; lookups by uuid, qualified alias and unique bare id work; ambiguous and
   unknown ids fail.
 - Every `fsk:` alias names an id FSK actually overrides (checked against a list
   in the test, taken from the catalog).
 - The SVG route serves each listed file with `image/svg+xml`, 404s unknown
-  names, and 404s when the switch is off.
+  names, and 404s when the symbol is disabled.
+- Scale 0/50/100 gives ½/1/2×; a scaled SVG and its anchor grow together; the
+  url changes with the scale. Settings: defaults per catalog id, partial
+  updates, and rejection of unknown ids and bad values.
+- The configuration page lists every catalog symbol exactly once.
 - Every SVG parses, has a `viewBox`, and its anchor lies inside it.
 
 ## 13. Non-goals (v1)

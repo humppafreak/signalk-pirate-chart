@@ -1,61 +1,186 @@
-// Settings page: the same options as the server's Plugin Config screen, saved
-// to the same place, so either can be used.
-import { MAX_RENDER_WORKERS, SETTING_TEXT, type PluginSettings } from '../../src/shared/settings'
-import { getSettings, saveSettings } from './api'
+// Configuration page: every plugin setting, built from the symbol catalog the
+// server sends, so a new symbol appears here with no change to this file.
+import {
+  MAX_RENDER_WORKERS,
+  RENDER_WORKERS_TEXT,
+  SCALE_DEFAULT,
+  SCALE_MAX,
+  SCALE_MIN,
+  scaleFactor,
+  type PluginSettings,
+  type SymbolGroupInfo,
+  type SymbolInfo
+} from '../../src/shared/settings'
+import { getSettings, getSymbolGroups, saveSettings } from './api'
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const px = (n: number): string => `${Math.round(n * 10) / 10}px`
 
-const toggle = (key: 'fantasySymbols' | 'aisPirateShips', on: boolean): string => `
-  <label class="setting">
-    <input type="checkbox" id="set-${key}" ${on ? 'checked' : ''} />
-    <span><strong>${esc(SETTING_TEXT[key].title)}</strong><br /><span class="hint">${esc(SETTING_TEXT[key].description)}</span></span>
-  </label>`
+function symbolCell(s: SymbolInfo): string {
+  const id = esc(s.id)
+  const tip = esc(`${s.name}: ${s.description}${s.replaces ? '' : ' (added to the icon pickers)'}`)
+  return `
+    <div class="sym" data-id="${id}">
+      ${s.replaces ? '' : '<span class="new" title="Not a replacement: added to Freeboard-SK’s icon pickers">new</span>'}
+      <div class="sym-art"><img src="${esc(s.url)}" alt="${esc(s.name)}" title="${tip}" /></div>
+      <div class="sym-id" title="${tip}">${s.replaces ? esc(s.replaces) : id}</div>
+      <div class="sym-ctl">
+        <label class="switch" title="Serve this symbol to Freeboard-SK">
+          <input type="checkbox" data-on="${id}" aria-label="Serve ${esc(s.name)}" /><span></span>
+        </label>
+        <button type="button" class="info" data-info="${id}" aria-label="Scale ${esc(s.name)}" aria-expanded="false">i</button>
+      </div>
+      <div class="sym-pop" data-pop="${id}" hidden>
+        <label>Scale <output data-out="${id}"></output>
+          <input type="range" min="${SCALE_MIN}" max="${SCALE_MAX}" step="1" data-scale="${id}" />
+        </label>
+        <button type="button" class="link" data-reset="${id}">Reset to ${SCALE_DEFAULT}</button>
+      </div>
+    </div>`
+}
+
+const groupBox = (g: SymbolGroupInfo): string => `
+  <fieldset class="group" data-group="${esc(g.id)}">
+    <legend>${esc(g.title)}</legend>
+    <p class="hint">${esc(g.description)}</p>
+    <div class="group-actions">
+      <button type="button" data-all="${esc(g.id)}">Select all</button>
+      <button type="button" data-none="${esc(g.id)}">Clear all</button>
+      <span class="hint" data-count="${esc(g.id)}"></span>
+    </div>
+    <div class="sym-grid">${g.symbols.map(symbolCell).join('')}</div>
+  </fieldset>`
 
 export async function openSettings(root: HTMLElement, done: () => void): Promise<void> {
-  let current: PluginSettings
+  let saved: PluginSettings
+  let groups: SymbolGroupInfo[]
   try {
-    current = await getSettings()
+    ;[saved, groups] = await Promise.all([getSettings(), getSymbolGroups()])
   } catch (e) {
     root.innerHTML = `<p class="error">${esc((e as Error).message)}</p><div class="actions"><button id="set-back">Back</button></div>`
     document.getElementById('set-back')!.addEventListener('click', done)
     return
   }
+  const draft: PluginSettings = structuredClone(saved)
+  const info = new Map(groups.flatMap((g) => g.symbols.map((s) => [s.id, s] as const)))
+
   root.innerHTML = `
     <article class="card settings">
-      <h2>Settings</h2>
-      <h3>Fantasy symbols for Freeboard-SK</h3>
-      ${toggle('fantasySymbols', current.fantasySymbols)}
-      ${toggle('aisPirateShips', current.aisPirateShips)}
-      <h3>Chart drawing</h3>
-      <label class="setting">
-        <input type="number" id="set-renderWorkers" min="0" max="${MAX_RENDER_WORKERS}" step="1" value="${current.renderWorkers}" />
-        <span><strong>${esc(SETTING_TEXT.renderWorkers.title)}</strong><br /><span class="hint">${esc(SETTING_TEXT.renderWorkers.description)}</span></span>
-      </label>
-      <p class="hint">These are the same settings as the plugin’s entry under Server → Plugin Config. Changes apply at once.</p>
+      <h2>Configuration</h2>
+      <p class="hint">Switched-on symbols replace Freeboard-SK’s markers on every chart, for every user of this server.
+        Each symbol is shown at the size Freeboard-SK draws it. Use <b>i</b> to make one larger or smaller.
+        After saving, reload Freeboard-SK to see the change.</p>
+      ${groups.map(groupBox).join('')}
+      <fieldset class="group">
+        <legend>Chart drawing</legend>
+        <label class="setting">
+          <input type="number" id="set-renderWorkers" min="0" max="${MAX_RENDER_WORKERS}" step="1" />
+          <span><strong>${esc(RENDER_WORKERS_TEXT.title)}</strong><br /><span class="hint">${esc(RENDER_WORKERS_TEXT.description)}</span></span>
+        </label>
+      </fieldset>
       <p id="set-msg" class="hint" role="status"></p>
       <div class="actions">
         <button id="set-save" class="primary">Save</button>
         <button id="set-back">Back</button>
       </div>
     </article>`
-  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-  const msg = $<HTMLParagraphElement>('set-msg')
-  $('set-back').addEventListener('click', done)
-  $('set-save').addEventListener('click', async () => {
-    const next: PluginSettings = {
-      fantasySymbols: $<HTMLInputElement>('set-fantasySymbols').checked,
-      aisPirateShips: $<HTMLInputElement>('set-aisPirateShips').checked,
-      renderWorkers: Number($<HTMLInputElement>('set-renderWorkers').value)
+
+  // Listeners go on the card, not on root: root is reused by other pages.
+  const card = root.querySelector<HTMLElement>('.settings')!
+  const q = <T extends Element>(sel: string): T => card.querySelector<T>(sel)!
+  const msg = q<HTMLParagraphElement>('#set-msg')
+  const workers = q<HTMLInputElement>('#set-renderWorkers')
+  const isDirty = (): boolean => JSON.stringify(draft) !== JSON.stringify(saved)
+  const note = (text: string, cls = 'hint'): void => {
+    msg.className = cls
+    msg.textContent = text
+  }
+
+  const showSymbol = (id: string): void => {
+    const s = draft.symbols[id]
+    const i = info.get(id)!
+    const f = scaleFactor(s.scale)
+    const img = q<HTMLImageElement>(`.sym[data-id="${id}"] img`)
+    img.style.width = px(i.width * f)
+    img.style.height = px(i.height * f)
+    q(`.sym[data-id="${id}"]`).classList.toggle('off', !s.enabled)
+    q<HTMLInputElement>(`[data-on="${id}"]`).checked = s.enabled
+    q<HTMLInputElement>(`[data-scale="${id}"]`).value = String(s.scale)
+    q(`[data-out="${id}"]`).textContent = String(s.scale)
+    q(`[data-info="${id}"]`).classList.toggle('changed', s.scale !== SCALE_DEFAULT)
+  }
+  const showCounts = (): void => {
+    for (const g of groups) {
+      const on = g.symbols.filter((s) => draft.symbols[s.id].enabled).length
+      q(`[data-count="${g.id}"]`).textContent = `${on} of ${g.symbols.length} on`
     }
-    const symbolsChanged = next.fantasySymbols !== current.fantasySymbols || next.aisPirateShips !== current.aisPirateShips
-    msg.className = 'hint'
-    msg.textContent = 'Saving…'
+  }
+  const changed = (): void => {
+    showCounts()
+    note(isDirty() ? 'Unsaved changes.' : '')
+  }
+  const closePops = (except?: string): void => {
+    for (const pop of card.querySelectorAll<HTMLElement>('[data-pop]')) {
+      if (pop.dataset.pop === except) continue
+      pop.hidden = true
+      q(`[data-info="${pop.dataset.pop}"]`).setAttribute('aria-expanded', 'false')
+    }
+  }
+
+  for (const id of info.keys()) showSymbol(id)
+  workers.value = String(draft.renderWorkers)
+  showCounts()
+
+  card.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement
+    if (t.dataset.on) draft.symbols[t.dataset.on].enabled = t.checked
+    else if (t.dataset.scale) draft.symbols[t.dataset.scale].scale = Number(t.value)
+    else if (t === workers) draft.renderWorkers = Number(workers.value)
+    else return
+    if (t.dataset.on || t.dataset.scale) showSymbol((t.dataset.on ?? t.dataset.scale)!)
+    changed()
+  })
+
+  card.addEventListener('click', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('button')
+    if (!t) return void (!(e.target as HTMLElement).closest('.sym-pop') && closePops())
+    const setGroup = (gid: string, on: boolean): void => {
+      for (const s of groups.find((g) => g.id === gid)!.symbols) {
+        draft.symbols[s.id].enabled = on
+        showSymbol(s.id)
+      }
+      changed()
+    }
+    if (t.dataset.info) {
+      const id = t.dataset.info
+      const pop = q<HTMLElement>(`[data-pop="${id}"]`)
+      closePops(id)
+      pop.hidden = !pop.hidden
+      t.setAttribute('aria-expanded', String(!pop.hidden))
+    } else if (t.dataset.reset) {
+      draft.symbols[t.dataset.reset].scale = SCALE_DEFAULT
+      showSymbol(t.dataset.reset)
+      changed()
+    } else {
+      closePops()
+      if (t.dataset.all) setGroup(t.dataset.all, true)
+      else if (t.dataset.none) setGroup(t.dataset.none, false)
+    }
+  })
+
+  q('#set-back').addEventListener('click', () => {
+    if (isDirty() && !confirm('Leave without saving your changes?')) return
+    done()
+  })
+  q('#set-save').addEventListener('click', async () => {
+    if (!workers.checkValidity()) return note(`${RENDER_WORKERS_TEXT.title} must be a whole number from 0 to ${MAX_RENDER_WORKERS}.`, 'error')
+    const symbolsChanged = JSON.stringify(draft.symbols) !== JSON.stringify(saved.symbols)
+    note('Saving…')
     try {
-      current = await saveSettings(next)
-      msg.textContent = symbolsChanged ? 'Saved. Reload Freeboard-SK to see the symbol change.' : 'Saved.'
+      saved = await saveSettings(draft)
+      note(symbolsChanged ? 'Saved. Reload Freeboard-SK to see the symbol changes.' : 'Saved.')
     } catch (e) {
-      msg.className = 'error'
-      msg.textContent = (e as Error).message
+      note((e as Error).message, 'error')
     }
   })
 }

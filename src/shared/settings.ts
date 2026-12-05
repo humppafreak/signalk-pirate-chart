@@ -1,63 +1,107 @@
-// Plugin settings: one definition shared by the server's config schema, its
-// settings API and the web app's Settings page, so both places agree.
+// Plugin settings: the model, defaults and validation shared by the server's
+// settings API and the web app's configuration page.
 
-export interface PluginSettings {
-  fantasySymbols: boolean
-  aisPirateShips: boolean
-  renderWorkers: number
+export interface SymbolSetting {
+  /** Served to Freeboard-SK. */
+  enabled: boolean
+  /** Extra size, 0–100: 50 keeps the catalog size, 100 doubles it, 0 halves it. */
+  scale: number
 }
 
-export const DEFAULT_SETTINGS: PluginSettings = { fantasySymbols: false, aisPirateShips: false, renderWorkers: 0 }
+export interface PluginSettings {
+  renderWorkers: number
+  /** One entry per catalog symbol id. */
+  symbols: Record<string, SymbolSetting>
+}
 
 export const MAX_RENDER_WORKERS = 16
+export const SCALE_MIN = 0
+export const SCALE_MAX = 100
+export const SCALE_DEFAULT = 50
+export const DEFAULT_SYMBOL: SymbolSetting = { enabled: false, scale: SCALE_DEFAULT }
 
-export const SETTING_TEXT = {
-  fantasySymbols: {
-    title: 'Fantasy route, waypoint and vessel symbols',
-    description:
-      'Freeboard-SK draws route markers (a Jolly Roger at the start, an X at the end), your own boat, plain waypoints and anchorages in pirate style, and offers pirate symbols in its waypoint and note icon pickers. This applies on every chart, for every user of this server. Reload Freeboard-SK after changing it.'
-  },
-  aisPirateShips: {
-    title: 'Show AIS targets as pirate ships',
-    description:
-      'Freeboard-SK draws every AIS target as a pirate ship chosen by vessel type (sloops, galleons, a kraken for "other"…). This applies on every chart, for every user of this server. Moored targets stay dots. Reload Freeboard-SK after changing it.'
-  },
-  renderWorkers: {
-    title: 'Render threads',
-    description: 'Worker threads used to draw charts. 0 = automatic (one less than the number of CPU cores, at most 4).'
-  }
+export const RENDER_WORKERS_TEXT = {
+  title: 'Render threads',
+  description: 'Worker threads used to draw charts. 0 = automatic (one less than the number of CPU cores, at most 4).'
 } as const
 
-/** Saved plugin options, with defaults for anything missing or malformed. */
-export function settingsFrom(options: unknown): PluginSettings {
-  const o = (options ?? {}) as Partial<Record<keyof PluginSettings, unknown>>
-  const w = o.renderWorkers
-  return {
-    fantasySymbols: o.fantasySymbols === true,
-    aisPirateShips: o.aisPirateShips === true,
-    renderWorkers: Number.isInteger(w) && (w as number) >= 0 && (w as number) <= MAX_RENDER_WORKERS ? (w as number) : 0
+/**
+ * The size multiplier for a scale setting. Exponential, so each step looks the
+ * same size change: 0 → ½, 50 → 1, 100 → 2.
+ */
+export const scaleFactor = (scale: number): number => 2 ** ((scale - SCALE_DEFAULT) / (SCALE_MAX - SCALE_DEFAULT))
+
+const isWorkers = (w: unknown): w is number => Number.isInteger(w) && (w as number) >= 0 && (w as number) <= MAX_RENDER_WORKERS
+const isScale = (s: unknown): s is number => Number.isInteger(s) && (s as number) >= SCALE_MIN && (s as number) <= SCALE_MAX
+const isObject = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o)
+
+/**
+ * Saved plugin options, with an entry for every symbol id and defaults for
+ * anything missing or malformed. Entries for ids no longer in the catalog are dropped.
+ */
+export function settingsFrom(options: unknown, symbolIds: readonly string[]): PluginSettings {
+  const o = isObject(options) ? options : {}
+  const saved = isObject(o.symbols) ? o.symbols : {}
+  const symbols: Record<string, SymbolSetting> = {}
+  for (const id of symbolIds) {
+    const s = isObject(saved[id]) ? saved[id] : {}
+    symbols[id] = {
+      enabled: s.enabled === true,
+      scale: isScale(s.scale) ? s.scale : SCALE_DEFAULT
+    }
   }
+  return { renderWorkers: isWorkers(o.renderWorkers) ? o.renderWorkers : 0, symbols }
 }
 
 /**
- * Apply a partial update from the settings API. Unknown keys are ignored;
- * a known key with a wrong type or range is an error (returned as a string).
+ * Apply a partial update from the settings API: `{renderWorkers?, symbols?:
+ * {<id>: {enabled?, scale?}}}`. Unknown top-level keys are ignored; an unknown
+ * symbol id, a wrong type or an out-of-range value is an error (returned as a string).
  */
 export function mergeSettings(current: PluginSettings, body: unknown): PluginSettings | string {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return 'expected a JSON object'
-  const b = body as Record<string, unknown>
-  const next = { ...current }
-  for (const key of ['fantasySymbols', 'aisPirateShips'] as const) {
-    if (!(key in b)) continue
-    if (typeof b[key] !== 'boolean') return `${key} must be true or false`
-    next[key] = b[key] as boolean
+  if (!isObject(body)) return 'expected a JSON object'
+  const next: PluginSettings = { renderWorkers: current.renderWorkers, symbols: { ...current.symbols } }
+  if ('renderWorkers' in body) {
+    if (!isWorkers(body.renderWorkers)) return `renderWorkers must be a whole number from 0 to ${MAX_RENDER_WORKERS}`
+    next.renderWorkers = body.renderWorkers
   }
-  if ('renderWorkers' in b) {
-    const w = b.renderWorkers
-    if (!Number.isInteger(w) || (w as number) < 0 || (w as number) > MAX_RENDER_WORKERS) {
-      return `renderWorkers must be a whole number from 0 to ${MAX_RENDER_WORKERS}`
+  if ('symbols' in body) {
+    if (!isObject(body.symbols)) return 'symbols must be an object keyed by symbol id'
+    for (const [id, patch] of Object.entries(body.symbols)) {
+      if (!(id in current.symbols)) return `unknown symbol "${id}"`
+      if (!isObject(patch)) return `symbols.${id} must be an object`
+      const s = { ...next.symbols[id] }
+      if ('enabled' in patch) {
+        if (typeof patch.enabled !== 'boolean') return `symbols.${id}.enabled must be true or false`
+        s.enabled = patch.enabled
+      }
+      if ('scale' in patch) {
+        if (!isScale(patch.scale)) return `symbols.${id}.scale must be a whole number from ${SCALE_MIN} to ${SCALE_MAX}`
+        s.scale = patch.scale
+      }
+      next.symbols[id] = s
     }
-    next.renderWorkers = w as number
   }
   return next
+}
+
+/** A symbol as the configuration page shows it (GET /api/symbols). */
+export interface SymbolInfo {
+  id: string
+  name: string
+  description: string
+  /** The Freeboard-SK built-in it replaces, or null for a new picker symbol. */
+  replaces: string | null
+  /** The symbol's art, served whether or not the symbol is enabled. */
+  url: string
+  /** Size Freeboard-SK draws it at with scale 50, in CSS px. */
+  width: number
+  height: number
+}
+
+export interface SymbolGroupInfo {
+  id: string
+  title: string
+  description: string
+  symbols: SymbolInfo[]
 }

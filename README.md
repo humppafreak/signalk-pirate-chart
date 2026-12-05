@@ -30,9 +30,12 @@ targets and waypoints instead of being painted into the chart.
 
 ## Fantasy symbols (optional)
 
-Two switches turn Freeboard-SK's markers piratey too. Both are off by default.
-Set them on the web app's **Settings** page (or in the plugin's entry under
-Server → Plugin Config; both change the same settings).
+Pirate Charts can also make Freeboard-SK's markers piratey. Every symbol is off
+by default. Turn them on in the web app's **Configuration** page (open Pirate
+Charts from the Webapps page and press **Configuration**). The page shows each symbol at the size
+Freeboard-SK draws it, with its own switch, and **Select all** / **Clear all**
+for each group. The **i** button under a symbol opens a **Scale** slider: 50 is
+the normal size, 100 doubles it, 0 halves it.
 
 - **Fantasy route, waypoint and vessel symbols**: a Jolly Roger at the start of
   a route, a big red X at the end, a pointing hand along each leg, your own
@@ -40,7 +43,7 @@ Server → Plugin Config; both change the same settings).
   for anchorages. It also adds pirate symbols (treasure chest, skull and
   crossbones, sea serpent, kraken, shipwreck and more) to Freeboard-SK's
   waypoint and note icon pickers.
-- **Show AIS targets as pirate ships**: every AIS target becomes a ship chosen
+- **AIS targets as pirate ships**: every AIS target becomes a ship chosen
   by its vessel type: sloops, treasure galleons, merchant fluyts, rum barges,
   whalers, navy men-o'-war, oared galleys, and a kraken for "other". Ships with
   no recent report become ghost ships. Moored targets stay as dots.
@@ -49,9 +52,9 @@ Things to know:
 
 - These change Freeboard-SK's markers **on every chart and for every user of
   your server**, not just while a pirate chart is showing.
-- Reload Freeboard-SK after turning a switch on or off.
-- If you turn the first switch off, waypoints and notes you gave a pirate icon
-  show Freeboard-SK's default marker until you turn it back on.
+- Reload Freeboard-SK after saving a change.
+- If you turn a picker symbol off, waypoints and notes you gave that icon show
+  Freeboard-SK's default marker until you turn it back on.
 - If another plugin (such as Symbol Manager) also replaces one of these markers,
   Freeboard-SK uses whichever it loads first.
 
@@ -60,8 +63,8 @@ Things to know:
 - Zooms 5 to 14 are supported. Above the top zoom, your chartplotter enlarges
   the last level.
 - Your charts are stored on your Signal K server and work offline once drawn.
-- A rendering setting (number of CPU threads to use) is on the same Settings
-  page, next to the two symbol switches.
+- A rendering setting (number of CPU threads to use) is on the same
+  Configuration page, below the symbols.
 
 ## Data and credits
 

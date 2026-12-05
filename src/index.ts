@@ -6,20 +6,23 @@ import { JobRunner } from './jobs'
 import { MBTiles } from './mbtiles'
 import { workerCount } from './render/pool'
 import { isValidRange, isValidZoomRange, planFromTiles, snapZoomFor, type TileRange } from './shared/grid'
-import { MAX_RENDER_WORKERS, mergeSettings, SETTING_TEXT, settingsFrom, type PluginSettings } from './shared/settings'
+import { mergeSettings, settingsFrom, type PluginSettings } from './shared/settings'
 import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
 import { chartSetId, Store } from './store'
-import { activeSymbols, findSymbol, listSymbols, SYMBOL_ROUTE, symbolForFile, symbolsDir, type Switches } from './symbols/provider'
+import { SYMBOLS } from './symbols/catalog'
+import { activeSymbols, findSymbol, listSymbols, scaledSvg, SYMBOL_ROUTE, symbolForFile, symbolGroups, symbolsDir, type SymbolSettings } from './symbols/provider'
 
 const PLUGIN_ID = 'signalk-pirate-chart'
 const TILE_ROUTE = `/plugins/${PLUGIN_ID}/charts`
+const ART_ROUTE = `/plugins/${PLUGIN_ID}/api/symbols`
+const SYMBOL_IDS = SYMBOLS.map((d) => d.id)
 const MAX_NAME_LENGTH = 60
 const TILE_CACHE_SECONDS = 86400
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const VERSION: string = require('../package.json').version
 const USER_AGENT = `${PLUGIN_ID}/${VERSION} (+https://github.com/joelkoz/${PLUGIN_ID})`
 
-// app.get routes outlive a plugin stop; the handler checks `switches` instead.
+// app.get routes outlive a plugin stop; the handler checks `served` instead.
 type ExpressApp = { get: (path: string, handler: (req: Request, res: Response) => void) => void }
 const SYMBOL_CACHE_SECONDS = 86400
 
@@ -27,8 +30,9 @@ module.exports = (app: ServerAPI): Plugin => {
   let store: Store | undefined
   let jobs: JobRunner | undefined
   const openCharts = new Map<string, MBTiles>()
-  const switches: Switches = { fantasy: false, ais: false }
-  let settings: PluginSettings = settingsFrom({})
+  let settings: PluginSettings = settingsFrom({}, SYMBOL_IDS)
+  /** The symbol settings Freeboard-SK is served (empty while stopped). */
+  let symbols: SymbolSettings = {}
   let symbolRouteRegistered = false
   const startedAt = new Date().toISOString()
 
@@ -89,11 +93,11 @@ module.exports = (app: ServerAPI): Plugin => {
     app.registerResourceProvider({
       type: 'symbols',
       methods: {
-        listResources: async () => listSymbols(switches, VERSION, startedAt),
+        listResources: async () => listSymbols(symbols, VERSION, startedAt),
         getResource: async (id: string) => {
-          const def = findSymbol(activeSymbols(switches), id)
+          const def = findSymbol(activeSymbols(symbols), id)
           if (!def) throw new Error(`Symbol ${id} not found`)
-          return listSymbols(switches, VERSION, startedAt)[def.uuid]
+          return listSymbols(symbols, VERSION, startedAt)[def.uuid]
         },
         setResource: async () => {
           throw new Error('Pirate Charts symbols are read-only')
@@ -109,21 +113,20 @@ module.exports = (app: ServerAPI): Plugin => {
     if (symbolRouteRegistered) return
     symbolRouteRegistered = true
     ;(app as unknown as ExpressApp).get(`${SYMBOL_ROUTE}/:file`, (req: Request, res: Response) => {
-      const def = symbolForFile(switches, String(req.params.file))
+      const def = symbolForFile(activeSymbols(symbols), String(req.params.file))
       if (!def) return void res.sendStatus(404)
       res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': `public, max-age=${SYMBOL_CACHE_SECONDS}` })
-      res.send(readFileSync(join(symbolsDir(), `${def.id}.svg`)))
+      res.send(scaledSvg(readFileSync(join(symbolsDir(), `${def.id}.svg`), 'utf8'), symbols[def.id].scale))
     })
   }
 
   // Applies settings to the running plugin. The symbols provider registers the
-  // first time a switch is on; turning both off later leaves it listing nothing.
+  // first time a symbol is enabled; disabling them all later leaves it listing nothing.
   const applySettings = (next: PluginSettings): void => {
     settings = next
-    switches.fantasy = next.fantasySymbols
-    switches.ais = next.aisPirateShips
+    symbols = next.symbols
     jobs?.setWorkers(workerCount(next.renderWorkers))
-    if (switches.fantasy || switches.ais) {
+    if (activeSymbols(symbols).length) {
       registerSymbols()
       registerSymbolRoute()
     }
@@ -152,17 +155,17 @@ module.exports = (app: ServerAPI): Plugin => {
     name: 'Pirate Charts',
     description: 'Decorative pirate-style charts of any area, served as Signal K charts. Not for navigation.',
 
+    // Settings live on the web app's Configuration page; Plugin Config only says
+    // so. A Plugin Config save keeps them: the admin UI resubmits the saved
+    // configuration, extra keys included.
     schema: () => ({
       type: 'object',
-      properties: {
-        fantasySymbols: { type: 'boolean', ...SETTING_TEXT.fantasySymbols, default: false },
-        aisPirateShips: { type: 'boolean', ...SETTING_TEXT.aisPirateShips, default: false },
-        renderWorkers: { type: 'integer', ...SETTING_TEXT.renderWorkers, default: 0, minimum: 0, maximum: MAX_RENDER_WORKERS }
-      }
+      description: 'Pirate Charts is configured in its web app: open Pirate Charts from the Webapps page and press Configuration.',
+      properties: {}
     }),
 
     start: (options: object) => {
-      const initial = settingsFrom(options)
+      const initial = settingsFrom(options, SYMBOL_IDS)
       store = new Store(join(app.getDataDirPath(), 'chartsets'))
       jobs = new JobRunner(store, {
         userAgent: USER_AGENT,
@@ -179,8 +182,7 @@ module.exports = (app: ServerAPI): Plugin => {
     },
 
     stop: () => {
-      switches.fantasy = false
-      switches.ais = false
+      symbols = {}
       jobs?.stop()
       for (const id of [...openCharts.keys()]) closeChart(id)
       jobs = undefined
@@ -198,8 +200,20 @@ module.exports = (app: ServerAPI): Plugin => {
         res.json(settings)
       })
 
-      // Saves to the plugin's own configuration (the same file the server's
-      // Plugin Config screen edits) and applies the change without a restart.
+      read.get('/api/symbols', (_req: Request, res: Response) => {
+        res.json(symbolGroups((id) => `${ART_ROUTE}/${id}.svg?v=${encodeURIComponent(VERSION)}`))
+      })
+
+      // The art at its catalog size, for the configuration page (enabled or not).
+      read.get('/api/symbols/:file', (req: Request, res: Response) => {
+        const def = symbolForFile(SYMBOLS, String(req.params.file))
+        if (!def) return void res.sendStatus(404)
+        res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': `public, max-age=${SYMBOL_CACHE_SECONDS}` })
+        res.send(readFileSync(join(symbolsDir(), `${def.id}.svg`)))
+      })
+
+      // Saves to the plugin's own configuration file and applies the change
+      // without a restart.
       router.put('/api/settings', (req: Request, res: Response) => {
         if (notRunning(res)) return
         const next = mergeSettings(settings, req.body)

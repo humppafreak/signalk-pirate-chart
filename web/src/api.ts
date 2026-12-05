@@ -1,6 +1,6 @@
 import type { TileRange } from '../../src/shared/grid'
 import type { ChartSet } from '../../src/shared/types'
-import type { PluginSettings } from '../../src/shared/settings'
+import type { PluginSettings, SymbolGroupInfo } from '../../src/shared/settings'
 
 const BASE = '/plugins/signalk-pirate-chart/api'
 
@@ -36,6 +36,7 @@ export const chartSetAction = (id: string, action: 'reroll' | 'retry' | 'cancel'
 export const deleteChartSet = (id: string) => call<void>('DELETE', `/chartsets/${encodeURIComponent(id)}`)
 export const getSettings = () => call<PluginSettings>('GET', '/settings')
 export const saveSettings = (s: Partial<PluginSettings>) => call<PluginSettings>('PUT', '/settings', s)
+export const getSymbolGroups = () => call<SymbolGroupInfo[]>('GET', '/symbols')
 
 export interface LoginStatus {
   status: 'loggedIn' | 'notLoggedIn'

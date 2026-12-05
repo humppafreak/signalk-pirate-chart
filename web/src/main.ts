@@ -56,17 +56,14 @@ async function showList(): Promise<void> {
     return
   }
   app.innerHTML = `
-    ${isAdmin ? '<div class="actions top"><button id="new" class="primary">New pirate chart</button><button id="settings">Settings</button></div>' : ''}
+    ${isAdmin ? '<div class="actions top"><button id="new" class="primary">New pirate chart</button><button id="settings">Configuration</button></div>' : ''}
     ${sets.length ? sets.map(card).join('') : '<p class="empty">No pirate charts yet. Make one, then pick it in your chartplotter’s chart list.</p>'}
     <p class="credit">Map data © OpenMapTiles © OpenStreetMap contributors, via OpenFreeMap.</p>`
   document.getElementById('new')?.addEventListener('click', () => {
     window.clearTimeout(pollTimer)
     openSelector(app, async ({ name, plan }) => void (await createChartSet(name, plan.minzoom, plan.maxzoom, plan.tiles)), () => void showList())
   })
-  document.getElementById('settings')?.addEventListener('click', () => {
-    window.clearTimeout(pollTimer)
-    void openSettings(app, () => void showList())
-  })
+  document.getElementById('settings')?.addEventListener('click', () => void showSettings())
   for (const b of app.querySelectorAll<HTMLButtonElement>('button[data-act]')) {
     b.addEventListener('click', async () => {
       const id = b.dataset.id!
@@ -85,11 +82,24 @@ async function showList(): Promise<void> {
   if (sets.some((s) => ['queued', 'downloading', 'rendering'].includes(s.state))) pollTimer = window.setTimeout(() => void showList(), POLL_MS)
 }
 
+// The Configuration page has its own URL, so a reload stays on it.
+const SETTINGS_HASH = '#settings'
+
+async function showSettings(): Promise<void> {
+  window.clearTimeout(pollTimer)
+  if (location.hash !== SETTINGS_HASH) history.replaceState(null, '', SETTINGS_HASH)
+  await openSettings(app, () => {
+    history.replaceState(null, '', location.pathname + location.search)
+    void showList()
+  })
+}
+
 async function main(): Promise<void> {
   const st = await loginStatus()
   // With security off there is no login status (or authentication is not required): treat as admin.
   isAdmin = !st || st.authenticationRequired === false || st.userLevel === 'admin'
-  await showList()
+  if (isAdmin && location.hash === SETTINGS_HASH) await showSettings()
+  else await showList()
 }
 
 void main()

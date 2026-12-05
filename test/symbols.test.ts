@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadImage } from '@napi-rs/canvas'
-import { aliasesOf, SYMBOLS, type SymbolDef } from '../src/symbols/catalog'
-import { activeSymbols, AmbiguousSymbolError, findSymbol, listSymbols, symbolForFile, symbolsDir } from '../src/symbols/provider'
+import { aliasesOf, SYMBOL_GROUPS, SYMBOLS, type SymbolDef } from '../src/symbols/catalog'
+import { activeSymbols, AmbiguousSymbolError, findSymbol, listSymbols, scaledSvg, symbolForFile, symbolGroups, symbolsDir, type SymbolSettings } from '../src/symbols/provider'
 
 // The built-in ids Freeboard-SK lets a provider override that this plugin
 // replaces (docs/fantasy-symbols-catalog.md §11).
@@ -13,12 +13,14 @@ const FSK_OVERRIDE_IDS = new Set([
   'ais_active', 'ais_passenger', 'ais_cargo', 'ais_tanker', 'ais_fishing', 'ais_special',
   'ais_highspeed', 'ais_other', 'ais_inactive', 'ais_buddy', 'ais_self'
 ])
-const ALL = { fantasy: true, ais: true }
+const only = (pred: (d: SymbolDef) => boolean, scale = 50): SymbolSettings =>
+  Object.fromEntries(SYMBOLS.map((d) => [d.id, { enabled: pred(d), scale }]))
+const ALL = only(() => true)
 
 test('the catalog has the agreed 17 overrides and 14 picker symbols', () => {
   assert.equal(SYMBOLS.filter((d) => d.override).length, 17)
   assert.equal(SYMBOLS.filter((d) => d.picker).length, 14)
-  assert.equal(SYMBOLS.filter((d) => d.switch === 'ais').length, 11)
+  assert.equal(SYMBOLS.filter((d) => d.group === 'ais').length, 11)
   assert.ok(SYMBOLS.every((d) => d.override !== d.picker))
 })
 
@@ -38,11 +40,36 @@ test('every fsk: alias names a Freeboard override id; picker aliases use custom:
   }
 })
 
-test('each switch serves only its own symbols', () => {
-  assert.equal(activeSymbols({ fantasy: false, ais: false }).length, 0)
-  assert.equal(activeSymbols({ fantasy: true, ais: false }).length, 20)
-  assert.ok(activeSymbols({ fantasy: false, ais: true }).every((d) => d.id.startsWith('ais_')))
+test('only enabled symbols are served, one by one', () => {
+  assert.equal(activeSymbols({}).length, 0)
+  assert.equal(activeSymbols(only(() => false)).length, 0)
+  assert.deepEqual(activeSymbols(only((d) => d.id === 'kraken' || d.id === 'ais_cargo')).map((d) => d.id), ['ais_cargo', 'kraken'])
   assert.equal(activeSymbols(ALL).length, 31)
+})
+
+test('every symbol belongs to a group, and the page lists each once in catalog order', () => {
+  const ids = new Set<string>(SYMBOL_GROUPS.map((g) => g.id))
+  assert.ok(SYMBOLS.every((d) => ids.has(d.group)))
+  const groups = symbolGroups((id) => `/art/${id}.svg`)
+  assert.deepEqual(groups.flatMap((g) => g.symbols.map((s) => s.id)).sort(), SYMBOLS.map((d) => d.id).sort())
+  const end = groups[0].symbols.find((s) => s.id === 'route-end')!
+  assert.deepEqual([end.replaces, end.url, end.width, end.height], ['route-end', '/art/route-end.svg', 36.075, 36.075])
+  assert.equal(groups[0].symbols.find((s) => s.id === 'kraken')!.replaces, null)
+})
+
+test('the scale setting resizes the SVG and its anchor together, and changes the url', () => {
+  const end = SYMBOLS.find((d) => d.id === 'route-end')!
+  const at = (scale: number) => listSymbols(only((d) => d === end, scale), '1', 't')[end.uuid]
+  assert.deepEqual(at(50).anchor, end.anchor)
+  assert.equal(at(50).scale, end.scale)
+  assert.deepEqual(at(100).anchor, [37, 37])
+  assert.deepEqual(at(0).anchor, [9.25, 9.25])
+  assert.equal(at(100).scale, end.scale, 'scale is applied to the art, not the resource')
+  assert.match(String(at(100).url), /&s=100$/)
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="69" viewBox="0 0 20 46" stroke-width="2"><rect width="5" height="5"/></svg>'
+  assert.equal(scaledSvg(svg, 50), svg)
+  assert.equal(scaledSvg(svg, 100), '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="138" viewBox="0 0 20 46" stroke-width="2"><rect width="5" height="5"/></svg>')
+  assert.match(scaledSvg(svg, 0), /^<svg [^>]*width="15" height="34.5" viewBox="0 0 20 46"/)
 })
 
 test('resources are keyed by uuid with a server-relative SVG url', () => {
@@ -70,11 +97,12 @@ test('lookup by uuid, qualified alias and unique bare id', () => {
   assert.throws(() => findSymbol([end, twin], 'route-end'), AmbiguousSymbolError)
 })
 
-test('the SVG route serves only active symbols, by exact file name', () => {
-  assert.equal(symbolForFile(ALL, 'route-end.svg')?.id, 'route-end')
-  assert.equal(symbolForFile({ fantasy: false, ais: true }, 'route-end.svg'), undefined)
-  assert.equal(symbolForFile(ALL, 'ais_other.svg')?.id, 'ais_other')
-  for (const bad of ['ROUTE-END.svg', 'route-end.png', '../package.json', 'route-end.svg/x', '.svg']) assert.equal(symbolForFile(ALL, bad), undefined, bad)
+test('the SVG route serves only the given symbols, by exact file name', () => {
+  const active = activeSymbols(ALL)
+  assert.equal(symbolForFile(active, 'route-end.svg')?.id, 'route-end')
+  assert.equal(symbolForFile(activeSymbols(only((d) => d.group === 'ais')), 'route-end.svg'), undefined)
+  assert.equal(symbolForFile(active, 'ais_other.svg')?.id, 'ais_other')
+  for (const bad of ['ROUTE-END.svg', 'route-end.png', '../package.json', 'route-end.svg/x', '.svg']) assert.equal(symbolForFile(active, bad), undefined, bad)
 })
 
 test('every SVG exists, decodes at its declared size, and holds its anchor', async () => {
