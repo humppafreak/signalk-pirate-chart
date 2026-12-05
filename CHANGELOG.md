@@ -3,7 +3,19 @@
 Release notes for each version are on the
 [GitHub Releases page](https://github.com/joelkoz/signalk-pirate-chart/releases).
 
-## Unreleased
+## 0.9.0
 
-- First version: draw an area on a world map, and the plugin downloads the map
-  data for it and draws a pirate-style chart, served to your chartplotter.
+First release. Decorative only: not for navigation.
+
+- **Pirate charts.** Pick an area on a world map as grid squares, any shape, so
+  a chart can follow a coastline or a chain of islands. The plugin downloads
+  the map data and draws a pirate-style chart (parchment, inked coastlines,
+  calligraphic names, palms and compass roses), served to Freeboard-SK as a
+  chart. Charts work offline once drawn.
+- **Edit, Re-roll, Cancel, Retry and Delete** for each chart. Edit changes the
+  name, zoom range or area and downloads only the map data that's new.
+- **Fantasy symbols for Freeboard-SK (optional, off by default).** Pirate route
+  markers, your boat as the captain's ship, pirate waypoint and note icons, and
+  AIS targets as pirate ships chosen by vessel type.
+- **Configuration page** in the web app: switch each symbol on or off and set
+  its size, and set the number of drawing threads.
