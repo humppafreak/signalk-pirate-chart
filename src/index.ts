@@ -6,6 +6,7 @@ import { JobRunner } from './jobs'
 import { MBTiles } from './mbtiles'
 import { workerCount } from './render/pool'
 import { isValidRange, isValidZoomRange, planFromTiles, snapZoomFor, type TileRange } from './shared/grid'
+import { MAX_RENDER_WORKERS, mergeSettings, SETTING_TEXT, settingsFrom, type PluginSettings } from './shared/settings'
 import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
 import { chartSetId, Store } from './store'
 import { activeSymbols, findSymbol, listSymbols, SYMBOL_ROUTE, symbolForFile, symbolsDir, type Switches } from './symbols/provider'
@@ -18,12 +19,6 @@ const TILE_CACHE_SECONDS = 86400
 const VERSION: string = require('../package.json').version
 const USER_AGENT = `${PLUGIN_ID}/${VERSION} (+https://github.com/joelkoz/${PLUGIN_ID})`
 
-interface Options {
-  renderWorkers?: number
-  fantasySymbols?: boolean
-  aisPirateShips?: boolean
-}
-
 // app.get routes outlive a plugin stop; the handler checks `switches` instead.
 type ExpressApp = { get: (path: string, handler: (req: Request, res: Response) => void) => void }
 const SYMBOL_CACHE_SECONDS = 86400
@@ -33,6 +28,7 @@ module.exports = (app: ServerAPI): Plugin => {
   let jobs: JobRunner | undefined
   const openCharts = new Map<string, MBTiles>()
   const switches: Switches = { fantasy: false, ais: false }
+  let settings: PluginSettings = settingsFrom({})
   let symbolRouteRegistered = false
   const startedAt = new Date().toISOString()
 
@@ -120,6 +116,19 @@ module.exports = (app: ServerAPI): Plugin => {
     })
   }
 
+  // Applies settings to the running plugin. The symbols provider registers the
+  // first time a switch is on; turning both off later leaves it listing nothing.
+  const applySettings = (next: PluginSettings): void => {
+    settings = next
+    switches.fantasy = next.fantasySymbols
+    switches.ais = next.aisPirateShips
+    jobs?.setWorkers(workerCount(next.renderWorkers))
+    if (switches.fantasy || switches.ais) {
+      registerSymbols()
+      registerSymbolRoute()
+    }
+  }
+
   const notRunning = (res: Response): boolean => {
     if (store && jobs) return false
     res.status(503).json({ error: 'The Pirate Charts plugin is not running' })
@@ -146,48 +155,24 @@ module.exports = (app: ServerAPI): Plugin => {
     schema: () => ({
       type: 'object',
       properties: {
-        fantasySymbols: {
-          type: 'boolean',
-          title: 'Fantasy route, waypoint and vessel symbols',
-          description:
-            "Freeboard-SK draws route markers (a Jolly Roger at the start, an X at the end), your own boat, plain waypoints and anchorages in pirate style, and offers pirate symbols in its waypoint and note icon pickers. This applies on every chart, for every user of this server. Reload Freeboard-SK after changing it.",
-          default: false
-        },
-        aisPirateShips: {
-          type: 'boolean',
-          title: 'Show AIS targets as pirate ships',
-          description:
-            'Freeboard-SK draws every AIS target as a pirate ship chosen by vessel type (sloops, galleons, a kraken for "other"…). This applies on every chart, for every user of this server. Moored targets stay dots. Reload Freeboard-SK after changing it.',
-          default: false
-        },
-        renderWorkers: {
-          type: 'integer',
-          title: 'Render threads',
-          description: 'Worker threads used to draw charts. 0 = automatic (one less than the number of CPU cores, at most 4).',
-          default: 0,
-          minimum: 0,
-          maximum: 16
-        }
+        fantasySymbols: { type: 'boolean', ...SETTING_TEXT.fantasySymbols, default: false },
+        aisPirateShips: { type: 'boolean', ...SETTING_TEXT.aisPirateShips, default: false },
+        renderWorkers: { type: 'integer', ...SETTING_TEXT.renderWorkers, default: 0, minimum: 0, maximum: MAX_RENDER_WORKERS }
       }
     }),
 
     start: (options: object) => {
-      const opts = options as Options
+      const initial = settingsFrom(options)
       store = new Store(join(app.getDataDirPath(), 'chartsets'))
       jobs = new JobRunner(store, {
         userAgent: USER_AGENT,
-        workers: workerCount(opts.renderWorkers ?? 0),
+        workers: workerCount(initial.renderWorkers),
         log: (m) => app.debug(m),
         onChange: status,
         releaseChart: closeChart
       })
       registerProvider()
-      switches.fantasy = opts.fantasySymbols === true
-      switches.ais = opts.aisPirateShips === true
-      if (switches.fantasy || switches.ais) {
-        registerSymbols()
-        registerSymbolRoute()
-      }
+      applySettings(initial)
       // Resume anything interrupted by a restart.
       for (const cs of store.list()) if (['queued', 'downloading', 'rendering'].includes(cs.state)) jobs.enqueue(cs.id)
       status()
@@ -207,6 +192,24 @@ module.exports = (app: ServerAPI): Plugin => {
       // routes registered directly on the router stay admin-only. Servers older
       // than the access() API keep every route admin-only.
       const read = typeof router.access === 'function' ? router.access('readonly') : router
+
+      read.get('/api/settings', (_req: Request, res: Response) => {
+        if (notRunning(res)) return
+        res.json(settings)
+      })
+
+      // Saves to the plugin's own configuration (the same file the server's
+      // Plugin Config screen edits) and applies the change without a restart.
+      router.put('/api/settings', (req: Request, res: Response) => {
+        if (notRunning(res)) return
+        const next = mergeSettings(settings, req.body)
+        if (typeof next === 'string') return void res.status(400).json({ error: next })
+        app.savePluginOptions(next, (err) => {
+          if (err) return void res.status(500).json({ error: `could not save the settings: ${err.message}` })
+          applySettings(next)
+          res.json(next)
+        })
+      })
 
       read.get('/api/chartsets', (_req: Request, res: Response) => {
         if (notRunning(res)) return

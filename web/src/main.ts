@@ -2,6 +2,7 @@ import './style.css'
 import type { ChartSet } from '../../src/shared/types'
 import { ApiError, chartSetAction, createChartSet, deleteChartSet, listChartSets, loginStatus } from './api'
 import { openSelector } from './selector'
+import { openSettings } from './settings'
 
 const POLL_MS = 2000
 const app = document.getElementById('app')!
@@ -55,12 +56,16 @@ async function showList(): Promise<void> {
     return
   }
   app.innerHTML = `
-    ${isAdmin ? '<div class="actions top"><button id="new" class="primary">New pirate chart</button></div>' : ''}
+    ${isAdmin ? '<div class="actions top"><button id="new" class="primary">New pirate chart</button><button id="settings">Settings</button></div>' : ''}
     ${sets.length ? sets.map(card).join('') : '<p class="empty">No pirate charts yet. Make one, then pick it in your chartplotter’s chart list.</p>'}
     <p class="credit">Map data © OpenMapTiles © OpenStreetMap contributors, via OpenFreeMap.</p>`
   document.getElementById('new')?.addEventListener('click', () => {
     window.clearTimeout(pollTimer)
     openSelector(app, async ({ name, plan }) => void (await createChartSet(name, plan.minzoom, plan.maxzoom, plan.tiles)), () => void showList())
+  })
+  document.getElementById('settings')?.addEventListener('click', () => {
+    window.clearTimeout(pollTimer)
+    void openSettings(app, () => void showList())
   })
   for (const b of app.querySelectorAll<HTMLButtonElement>('button[data-act]')) {
     b.addEventListener('click', async () => {

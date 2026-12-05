@@ -22,6 +22,7 @@ src/
   mvt.ts              minimal vector-tile decoder (dependency-free, CommonJS)
   shared/grid.ts      tile math, snapping, budget: imported by server AND web app
   shared/types.ts     ChartSet and API types shared with the web app
+  shared/settings.ts  plugin settings: config schema text, defaults, validation (server AND web app)
   source/openfreemap.ts  the downloader; enforces the source's terms
   render/             renderer: geometry, noise, sprites, labels, fonts, worker pool
   symbols/            fantasy symbols: catalog (fixed UUIDs) + Symbols API provider

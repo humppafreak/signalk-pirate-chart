@@ -177,3 +177,27 @@ select {
     flex-basis: 100%;
   }
 }
+
+.settings h3 {
+  margin: 16px 0 6px;
+  font-size: 1.05rem;
+}
+
+.setting {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+}
+
+.setting input[type='checkbox'] {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.setting input[type='number'] {
+  width: 4.5em;
+  flex: none;
+}

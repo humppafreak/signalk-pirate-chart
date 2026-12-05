@@ -311,6 +311,8 @@ Under `/plugins/signalk-pirate-chart`:
 | POST | `/api/chartsets/:id/retry` | admin | resume download / render after error |
 | POST | `/api/chartsets/:id/cancel` | admin | stop the running job |
 | DELETE | `/api/chartsets/:id` | admin | remove the chart set and its files |
+| GET | `/api/settings` | read | the plugin settings (§10) |
+| PUT | `/api/settings` | admin | partial update; validated, saved with `app.savePluginOptions`, applied without a restart |
 | GET | `/charts/:id/:z/:x/:y` | read | tile |
 
 "read" = any signed-in user, via `router.access('readonly')`; "admin" = routes
@@ -330,6 +332,16 @@ re-queued (download resumes; render restarts).
 | `fantasySymbols` | `false` | route, own-vessel, waypoint, anchorage overrides + picker symbols (§12) |
 | `aisPirateShips` | `false` | AIS targets as pirate ships (§12) |
 | `renderWorkers` | `0` (auto) | worker threads for rendering |
+
+The same settings are editable in two places: the server's Plugin Config
+screen and the web app's **Settings** page (Joel, 2026-12-04: one central place
+to configure the plugin). Both write the plugin's own configuration file, so
+there is one source of truth. Titles and descriptions come from one shared
+definition (`src/shared/settings.ts`), used by the config schema and the web
+app alike. A save from the Plugin Config screen restarts the plugin; a save
+from the web app applies at once: the switches change what the symbols
+provider lists and serves, and a new thread count applies from the next
+render.
 
 ## 11. Performance targets
 
@@ -369,10 +381,11 @@ Reasoning:
 
 ### 12.1 Behaviour
 
-- The plugin registers a `symbols` resource provider **only while at least one
-  switch is on**. Saving the plugin config restarts the plugin, and the
-  provider follows. FSK loads symbols at startup, so users reload FSK after a
-  change (say so in the config description and README).
+- The plugin registers a `symbols` resource provider the first time a switch
+  is on (at start, or when the web app turns one on). Turning both off from
+  the web app leaves it registered but listing nothing; the next plugin
+  restart drops it. FSK loads symbols at startup, so users reload FSK after a
+  change (say so in the setting descriptions and README).
 - Every symbol carries:
   - a **fixed UUID** (a constant in code, never regenerated), so references
     stay stable across versions;

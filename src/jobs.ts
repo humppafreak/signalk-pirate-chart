@@ -34,6 +34,11 @@ export class JobRunner {
     return this.current?.id
   }
 
+  /** Worker threads for the next render (a render already running keeps its own). */
+  setWorkers(n: number): void {
+    this.opts.workers = n
+  }
+
   /** Queue a chart set to download (resuming) and render. */
   enqueue(id: string): void {
     if (this.current?.id === id || this.queue.includes(id)) return

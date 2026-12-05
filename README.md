@@ -30,8 +30,9 @@ targets and waypoints instead of being painted into the chart.
 
 ## Fantasy symbols (optional)
 
-Two switches in the plugin's configuration turn Freeboard-SK's markers piratey
-too. Both are off by default.
+Two switches turn Freeboard-SK's markers piratey too. Both are off by default.
+Set them on the web app's **Settings** page (or in the plugin's entry under
+Server → Plugin Config; both change the same settings).
 
 - **Fantasy route, waypoint and vessel symbols**: a Jolly Roger at the start of
   a route, a big red X at the end, a pointing hand along each leg, your own
@@ -59,8 +60,8 @@ Things to know:
 - Zooms 5 to 14 are supported. Above the top zoom, your chartplotter enlarges
   the last level.
 - Your charts are stored on your Signal K server and work offline once drawn.
-- A rendering setting (number of CPU threads to use) is in the plugin's
-  configuration, next to the two symbol switches.
+- A rendering setting (number of CPU threads to use) is on the same Settings
+  page, next to the two symbol switches.
 
 ## Data and credits
 
