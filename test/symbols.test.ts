@@ -53,7 +53,7 @@ test('every symbol belongs to a group, and the page lists each once in catalog o
   const groups = symbolGroups((id) => `/art/${id}.svg`)
   assert.deepEqual(groups.flatMap((g) => g.symbols.map((s) => s.id)).sort(), SYMBOLS.map((d) => d.id).sort())
   const end = groups[0].symbols.find((s) => s.id === 'route-end')!
-  assert.deepEqual([end.replaces, end.url, end.width, end.height], ['route-end', '/art/route-end.svg', 36.075, 36.075])
+  assert.deepEqual([end.replaces, end.url, end.width, end.height], ['route-end', '/art/route-end.svg', 60.236, 60.236])
   assert.equal(groups[0].symbols.find((s) => s.id === 'kraken')!.replaces, null)
 })
 

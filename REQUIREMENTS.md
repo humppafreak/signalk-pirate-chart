@@ -432,12 +432,12 @@ Reasoning:
 - Fields per the Symbols API: `uuid`, `alias`, `name`, `description`,
   `mediaType: image/svg+xml`, `url`, `roles`, `scale`, `anchor`, `timestamp`
   (the plugin build time). Anchors sit where the built-in's do, so markers
-  sit where users expect. Each symbol draws **1.5× the size of the built-in**
-  it replaces (Joel, 2026-12-04), so the art reads on the chart: the catalog
-  `scale` is 1.5× the built-in's, except `vessel-self`, whose scale FSK
-  ignores, so its SVG declares 1.5× its viewBox as `width`/`height`. The two
-  busiest picker scenes, `sea-serpent` and `kraken`, draw another 1.5× larger
-  (scale 1.46).
+  sit where users expect. **Default sizes** start at 1.5× the built-in each
+  symbol replaces (Joel, 2026-12-04), so the art reads on the chart; Joel then
+  tuned eleven of them by eye in FSK with the scale slider (§10), and those
+  sizes are baked into the catalog `scale` (2026-12-04). `vessel-self` is the
+  exception: FSK ignores its `scale`, so its size is the SVG's own
+  `width`/`height` (40 × 92 over a 20 × 46 viewBox).
 - FSK only renders a symbol whose `mediaType` is `image/svg+xml` and whose
   `url` is a **server-relative path** (`isRenderableSymbol` drops `data:`,
   absolute and protocol-relative URLs), so `url` is

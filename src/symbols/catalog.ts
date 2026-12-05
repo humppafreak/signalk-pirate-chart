@@ -41,9 +41,10 @@ export interface SymbolDef {
 
 type Partial3 = Omit<SymbolDef, 'override' | 'picker' | 'group' | 'roles' | 'size' | 'scale' | 'anchor'>
 
-// Every symbol draws 1.5x the size of the FSK built-in it replaces (route
-// 0.65 -> 0.975, AIS 1 -> 1.5, ...), so the art reads on the chart.
-const ROUTE = { size: [37, 37] as [number, number], scale: 0.975 }
+// Base sizes: 1.5x the FSK built-in each replaces (route 0.65 -> 0.975, AIS
+// 1 -> 1.5, ...), so the art reads on the chart. Symbols that read better
+// larger or smaller pass their own scale, tuned by eye in FSK (2026-12-04).
+const ROUTE = { size: [37, 37] as [number, number] }
 const AIS = { size: [32, 32] as [number, number], scale: 1.5, anchor: [16, 16] as [number, number] }
 const PICKER = { size: [37, 37] as [number, number], scale: 0.975 }
 const BOTTOM: [number, number] = [18.5, 36]
@@ -55,29 +56,26 @@ const ais = (id: string, uuid: string, name: string, description: string): Symbo
   override({ id, uuid, name, description }, 'ais', ['map-marker'], AIS.size, AIS.scale, AIS.anchor)
 const picker = (s: Partial3, roles: string[], anchor: [number, number], gpxSym?: string, scale = PICKER.scale): SymbolDef =>
   ({ ...s, group: 'fantasy', override: false, picker: true, roles, size: PICKER.size, scale, anchor, ...(gpxSym ? { gpxSym } : {}) })
-// The busiest scenes (sea serpent, kraken) draw half as large again as the
-// other pickers so their detail reads on the chart.
-const SCENE_SCALE = 1.46
 
 export const SYMBOLS: readonly SymbolDef[] = [
   // Route markers, own vessel, waypoint and anchorage (the "fantasy" group).
   override({ id: 'route-start', uuid: '4b9cd47a-39a2-4149-8f77-496e06db7ba3', name: 'Jolly Roger (route start)', description: 'A Jolly Roger on a staff marks the start of a route.' },
-    'fantasy', ['map-marker'], ROUTE.size, ROUTE.scale, [7, 37]),
+    'fantasy', ['map-marker'], ROUTE.size, 0.781, [7, 37]),
   override({ id: 'route-waypoint', uuid: '9a52c44e-29c5-40bd-b240-e7d4171a2f17', name: 'Pointing hand (route point)', description: 'An old-map pointing hand along each leg of a route.' },
     // Anchored at the wrist, just ahead of the cuff, so the hand rides the leg.
     'fantasy', ['map-marker'], ROUTE.size, 0.75, [21.5, 28.5]),
   override({ id: 'route-end', uuid: '388b6f84-4e57-4c82-95e8-ccbc50bcd173', name: 'X marks the spot (route end)', description: 'A big red X marks the end of a route.' },
-    'fantasy', ['map-marker'], ROUTE.size, ROUTE.scale, MIDDLE),
+    'fantasy', ['map-marker'], ROUTE.size, 1.628, MIDDLE),
   override({ id: 'vessel-self', uuid: 'f58aa907-4dfb-4de8-8e14-d1f4d3c4d575', name: "Captain's ship", description: 'Your own vessel as the flagship.' },
     // The hull runs down the left edge with the sails spread to starboard, so
     // the anchor (position and rotation pivot) sits mid-hull, not mid-image.
     // FSK ignores scale here (it uses the user's vessel icon scale), so the
-    // 1.5x enlargement is in the SVG's own size: 30x69 over a 20x46 viewBox.
-    'fantasy', ['map-marker'], [30, 69], 0.9, [4.5, 40.5]),
+    // size is in the SVG itself: 40x92 over a 20x46 viewBox.
+    'fantasy', ['map-marker'], [40, 92], 0.9, [6, 54]),
   override({ id: 'waypoint', uuid: 'd875be9f-a606-4658-8458-d233aec74f87', name: 'Dagger (waypoint)', description: 'A dagger stuck in the map marks a waypoint.' },
-    'fantasy', ['waypoint'], [24, 24], 1.5, [12, 24]),
+    'fantasy', ['waypoint'], [24, 24], 1.847, [12, 24]),
   override({ id: 'anchorage', uuid: '32a489b7-b6d3-48bd-bd9d-401bfa3ca1b9', name: "Fisherman's anchor (anchorage)", description: "An old fisherman's anchor marks an anchorage." },
-    'fantasy', ['note', 'waypoint'], ROUTE.size, ROUTE.scale, BOTTOM),
+    'fantasy', ['note', 'waypoint'], ROUTE.size, 0.68, BOTTOM),
 
   // AIS targets as pirate ships (the "ais" group).
   ais('ais_active', 'a26c3dd9-52ae-4d2d-9ffe-44033b7ba14a', 'Pirate sloop', 'Pleasure and sailing craft, and unknown types.'),
@@ -93,17 +91,17 @@ export const SYMBOLS: readonly SymbolDef[] = [
   ais('ais_self', 'a1ba9f98-64b4-45db-95a9-6fde55247634', 'Ship in the spyglass', 'The selected AIS target.'),
 
   // Picker symbols (custom:pirate-<id>), in the "fantasy" group.
-  picker({ id: 'treasure-chest', uuid: '4f5a50f3-3f27-437f-9315-897ea04bd9a2', name: 'Treasure chest', description: 'An open chest spilling gold.' }, ['note', 'waypoint'], BOTTOM),
-  picker({ id: 'x-marks-the-spot', uuid: 'b888f402-1dbf-4abe-b757-15dae3832d7e', name: 'X marks the spot', description: 'A small red X.' }, ['note', 'waypoint'], MIDDLE),
+  picker({ id: 'treasure-chest', uuid: '4f5a50f3-3f27-437f-9315-897ea04bd9a2', name: 'Treasure chest', description: 'An open chest spilling gold.' }, ['note', 'waypoint'], BOTTOM, undefined, 1.562),
+  picker({ id: 'x-marks-the-spot', uuid: 'b888f402-1dbf-4abe-b757-15dae3832d7e', name: 'X marks the spot', description: 'A small red X.' }, ['note', 'waypoint'], MIDDLE, undefined, 1.089),
   picker({ id: 'skull-crossbones', uuid: 'ff4d46e7-438e-45bf-82a3-bf9db69b344f', name: 'Skull and crossbones', description: 'Danger, or pirates.' }, ['note', 'waypoint'], MIDDLE, 'Skull and Crossbones'),
-  picker({ id: 'sea-serpent', uuid: '7ceac949-2648-4ea0-9b7f-4580f8a7a492', name: 'Sea serpent', description: 'Here be serpents.' }, ['note', 'waypoint'], [18.5, 30], undefined, SCENE_SCALE),
-  picker({ id: 'kraken', uuid: '33a2f0d5-74bf-4dc8-bd0c-19dddc69354b', name: 'Kraken', description: 'Tentacles rising from the deep.' }, ['note', 'waypoint'], [18.5, 31], undefined, SCENE_SCALE),
+  picker({ id: 'sea-serpent', uuid: '7ceac949-2648-4ea0-9b7f-4580f8a7a492', name: 'Sea serpent', description: 'Here be serpents.' }, ['note', 'waypoint'], [18.5, 30], undefined, 1.953),
+  picker({ id: 'kraken', uuid: '33a2f0d5-74bf-4dc8-bd0c-19dddc69354b', name: 'Kraken', description: 'Tentacles rising from the deep.' }, ['note', 'waypoint'], [18.5, 31], undefined, 1.9),
   picker({ id: 'jolly-roger', uuid: 'd024d622-fa01-48ab-bf5b-22e08b9fcc1b', name: 'Jolly Roger', description: 'A pirate flag.' }, ['note', 'waypoint'], [10, 36]),
-  picker({ id: 'shipwreck', uuid: '1bf0630f-067b-45b8-83dd-8dc49cdfc156', name: 'Shipwreck', description: 'A broken hull with its mast askew.' }, ['note', 'waypoint'], [18.5, 33], 'Shipwreck'),
+  picker({ id: 'shipwreck', uuid: '1bf0630f-067b-45b8-83dd-8dc49cdfc156', name: 'Shipwreck', description: 'A broken hull with its mast askew.' }, ['note', 'waypoint'], [18.5, 33], 'Shipwreck', 1.606),
   picker({ id: 'treasure-island', uuid: 'd48560a1-98d6-4199-a0c4-69c57061810d', name: 'Treasure island', description: 'A palm on a sandy island.' }, ['note', 'waypoint'], [18.5, 34]),
   picker({ id: 'message-bottle', uuid: '682d46ad-c11b-4ca5-86be-73908bcdf6a0', name: 'Message in a bottle', description: 'A message in a bottle.' }, ['note'], MIDDLE),
   picker({ id: 'whirlpool', uuid: '0aa9b3c5-7564-411a-a786-961b478d187d', name: 'Whirlpool', description: 'A swirling whirlpool.' }, ['note', 'waypoint'], MIDDLE),
-  picker({ id: 'mermaid', uuid: 'a1e45fd2-2fd1-4267-8ba8-cbb8f75bf730', name: 'Mermaid', description: 'A mermaid on a rock.' }, ['note'], BOTTOM),
+  picker({ id: 'mermaid', uuid: 'a1e45fd2-2fd1-4267-8ba8-cbb8f75bf730', name: 'Mermaid', description: 'A mermaid on a rock.' }, ['note'], BOTTOM, undefined, 1.698),
   picker({ id: 'cannon', uuid: '92cb6b97-3ef4-4f8c-bb82-2af7bc08eeee', name: 'Cannon', description: 'A cannon on its carriage.' }, ['note'], [18.5, 35]),
   picker({ id: 'doubloons', uuid: '020d9d36-1727-4bc8-8ca1-16e703950774', name: 'Doubloons', description: 'A stack of gold coins.' }, ['note', 'waypoint'], [18.5, 35]),
   picker({ id: 'here-be-dragons', uuid: 'd448fe80-82a0-4fbf-a9f5-6396f01436d8', name: 'Here be dragons', description: 'A dragon over a scroll.' }, ['note'], MIDDLE)
