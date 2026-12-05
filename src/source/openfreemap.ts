@@ -35,10 +35,7 @@ export async function resolveTileUrl(userAgent: string, fetchImpl: Fetch = fetch
 
 export function sourceTileList(plan: ChartPlan): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = []
-  for (const zp of plan.zooms) {
-    for (let y = zp.source.y0; y <= zp.source.y1; y++)
-      for (let x = zp.source.x0; x <= zp.source.x1; x++) out.push([zp.z, x, y])
-  }
+  for (const zp of plan.zooms) for (const [x, y] of zp.source) out.push([zp.z, x, y])
   return out
 }
 

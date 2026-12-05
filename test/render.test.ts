@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { decodeTile, type MvtLayer } from '../src/mvt'
 import { MBTiles } from '../src/mbtiles'
-import { planFromTiles } from '../src/shared/grid'
+import { planFromTiles, type ChartPlan } from '../src/shared/grid'
 import { oceanRings, inOcean } from '../src/render/geometry'
 import { TileRenderer } from '../src/render/renderer'
 import { PAD_PX, TILE_PX } from '../src/render/constants'
@@ -19,9 +19,11 @@ function fixturePlan() {
   return planFromTiles(meta.tiles, meta.minzoom, meta.maxzoom)
 }
 
+const spec = (plan: ChartPlan) => ({ sourceFile: FIXTURE, blocks: plan.blocks, minzoom: plan.minzoom, maxzoom: plan.maxzoom })
+
 test('decodes a real OpenMapTiles tile', () => {
   const plan = fixturePlan()
-  const { x0, y0 } = plan.zooms[0].render
+  const { x0, y0 } = plan.zooms[0].render.bbox
   const src = new MBTiles(FIXTURE, { readonly: true })
   const layers = decodeTile(src.getVector(12, x0, y0)!)
   src.close()
@@ -29,7 +31,8 @@ test('decodes a real OpenMapTiles tile', () => {
   assert.equal(water.extent, 4096)
   assert.ok(water.features.some((f) => f.type === 3 && f.properties.class === 'ocean'))
   const names = new Set<string>()
-  for (let tx = plan.zooms[0].source.x0; tx <= plan.zooms[0].source.x1; tx++) {
+  const source = plan.zooms[0].source.bbox
+  for (let tx = source.x0; tx <= source.x1; tx++) {
     const s = new MBTiles(FIXTURE, { readonly: true })
     const l = decodeTile(s.getVector(12, tx, y0)!).get('place')
     s.close()
@@ -80,8 +83,8 @@ function pixels(r: TileRenderer, z: number, x: number, y: number): Uint8ClampedA
 
 test('adjacent tiles agree pixel for pixel across their shared edges', () => {
   const plan = fixturePlan()
-  const { x0, y0 } = plan.zooms[0].render
-  const r = new TileRenderer({ sourceFile: FIXTURE, plan, seed: 7 })
+  const { x0, y0 } = plan.zooms[0].render.bbox
+  const r = new TileRenderer({ ...spec(plan), seed: 7 })
   const W = TILE_PX + 2 * PAD_PX
   const BAND = 8 // px either side of the shared edge
   const a = pixels(r, 12, x0, y0)
@@ -109,15 +112,15 @@ test('adjacent tiles agree pixel for pixel across their shared edges', () => {
 
 test('same seed renders identical bytes; another seed changes the seeded art', () => {
   const plan = fixturePlan()
-  const { x0, y0 } = plan.zooms[0].render
+  const { x0, y0 } = plan.zooms[0].render.bbox
   const one = () => {
-    const r = new TileRenderer({ sourceFile: FIXTURE, plan, seed: 7 })
+    const r = new TileRenderer({ ...spec(plan), seed: 7 })
     const b = r.renderTile(12, x0 + 1, y0)
     r.close()
     return b
   }
   assert.ok(one().equals(one()))
-  const other = new TileRenderer({ sourceFile: FIXTURE, plan, seed: 8 })
+  const other = new TileRenderer({ ...spec(plan), seed: 8 })
   const b = other.renderTile(12, x0 + 1, y0)
   other.close()
   assert.ok(!b.equals(one()))

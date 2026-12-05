@@ -4,7 +4,7 @@ import { existsSync, renameSync, rmSync } from 'node:fs'
 import { MBTiles } from './mbtiles'
 import { STYLE_VERSION } from './render/constants'
 import { renderTiles, type TileKey } from './render/pool'
-import { planFromTiles } from './shared/grid'
+import { planFromBlocks } from './shared/grid'
 import { ATTRIBUTION, type ChartSet } from './shared/types'
 import { downloadSource, resolveTileUrl, sourceTileList, type Fetch } from './source/openfreemap'
 import type { Store } from './store'
@@ -99,7 +99,7 @@ export class JobRunner {
   }
 
   private async download(cs: ChartSet, signal: AbortSignal): Promise<void> {
-    const plan = planFromTiles(cs.tiles, cs.minzoom, cs.maxzoom)
+    const plan = planFromBlocks(cs.blocks, cs.minzoom, cs.maxzoom)
     const p = this.store.paths(cs.id)
     this.update(cs, { state: 'downloading', progress: { done: 0, total: plan.sourceTotal } })
     if (!cs.source.tileUrl) {
@@ -132,11 +132,10 @@ export class JobRunner {
   }
 
   private async render(cs: ChartSet, signal: AbortSignal): Promise<void> {
-    const plan = planFromTiles(cs.tiles, cs.minzoom, cs.maxzoom)
+    const plan = planFromBlocks(cs.blocks, cs.minzoom, cs.maxzoom)
     const p = this.store.paths(cs.id)
     const tiles: TileKey[] = []
-    for (const zp of plan.zooms)
-      for (let y = zp.render.y0; y <= zp.render.y1; y++) for (let x = zp.render.x0; x <= zp.render.x1; x++) tiles.push([zp.z, x, y])
+    for (const zp of plan.zooms) for (const [x, y] of zp.render) tiles.push([zp.z, x, y])
     this.update(cs, { state: 'rendering', progress: { done: 0, total: tiles.length } })
 
     rmSync(p.chartTmp, { force: true })
@@ -158,7 +157,7 @@ export class JobRunner {
         attribution: ATTRIBUTION
       })
       out.begin()
-      await renderTiles({ sourceFile: p.source, plan, seed: cs.seed }, tiles, this.opts.workers, (z, x, y, data) => {
+      await renderTiles({ sourceFile: p.source, blocks: plan.blocks, minzoom: plan.minzoom, maxzoom: plan.maxzoom, seed: cs.seed }, tiles, this.opts.workers, (z, x, y, data) => {
         out.put(z, x, y, data)
         done++
         if (done % RENDER_COMMIT_EVERY === 0) {

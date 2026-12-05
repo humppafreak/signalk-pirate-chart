@@ -402,3 +402,8 @@ button.link {
   text-decoration: underline;
   font-size: 0.85rem;
 }
+
+button.toggle.active {
+  background: var(--ink);
+  color: var(--paper);
+}

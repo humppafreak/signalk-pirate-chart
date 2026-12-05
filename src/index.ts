@@ -5,7 +5,7 @@ import type { Plugin, PluginRouter, ServerAPI } from '@signalk/server-api'
 import { JobRunner } from './jobs'
 import { MBTiles } from './mbtiles'
 import { workerCount } from './render/pool'
-import { isValidRange, isValidZoomRange, planFromTiles, snapZoomFor, type TileRange } from './shared/grid'
+import { isValidBlock, isValidZoomRange, MAX_SOURCE_TILES, planFromBlocks, snapZoomFor, type ChartPlan } from './shared/grid'
 import { mergeSettings, settingsFrom, type PluginSettings } from './shared/settings'
 import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
 import { chartSetId, Store } from './store'
@@ -145,18 +145,21 @@ module.exports = (app: ServerAPI): Plugin => {
     const minzoom = Number(b?.minzoom)
     const maxzoom = Number(b?.maxzoom)
     if (!isValidZoomRange(minzoom, maxzoom)) return 'invalid zoom range'
-    const t = b?.tiles as TileRange | undefined
-    if (!t || !isValidRange(t, snapZoomFor(minzoom, maxzoom))) return 'invalid tile range'
-    return { name, minzoom, maxzoom, tiles: { x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 } }
+    const blocks: unknown = b?.blocks
+    // Every block needs at least one source tile, so more blocks than that is always over budget.
+    if (!Array.isArray(blocks) || !blocks.length || blocks.length > MAX_SOURCE_TILES) return 'choose at least one block'
+    const sz = snapZoomFor(minzoom, maxzoom)
+    if (!blocks.every((bl) => isValidBlock(bl, sz))) return `blocks must be [x, y] tiles at zoom ${sz}`
+    return { name, minzoom, maxzoom, blocks: blocks.map(([x, y]) => [x, y]) }
   }
 
   const BUSY = ['queued', 'downloading', 'rendering']
 
   /** A validated create/edit body and its plan, or an error message. */
-  const parsePlan = (body: unknown): { req: CreateChartSetRequest; plan: ReturnType<typeof planFromTiles> } | string => {
+  const parsePlan = (body: unknown): { req: CreateChartSetRequest; plan: ChartPlan } | string => {
     const req = parseCreate(body)
     if (typeof req === 'string') return req
-    const plan = planFromTiles(req.tiles, req.minzoom, req.maxzoom)
+    const plan = planFromBlocks(req.blocks, req.minzoom, req.maxzoom)
     if (!plan.withinBudget) return `${plan.sourceTotal} source tiles is over the limit`
     return { req, plan }
   }
@@ -278,7 +281,7 @@ module.exports = (app: ServerAPI): Plugin => {
           minzoom: plan.minzoom,
           maxzoom: plan.maxzoom,
           snapZoom: plan.snapZoom,
-          tiles: plan.tiles,
+          blocks: plan.blocks,
           bounds: plan.bounds,
           seed: Math.floor(Math.random() * 0x7fffffff),
           source: { provider: 'openfreemap' },
@@ -306,14 +309,14 @@ module.exports = (app: ServerAPI): Plugin => {
         if (typeof result === 'string') return void res.status(400).json({ error: result })
         const { req: parsed, plan } = result
         const sameArea =
-          plan.minzoom === cs.minzoom && plan.maxzoom === cs.maxzoom && JSON.stringify(plan.tiles) === JSON.stringify(cs.tiles)
+          plan.minzoom === cs.minzoom && plan.maxzoom === cs.maxzoom && JSON.stringify(plan.blocks) === JSON.stringify(cs.blocks)
         cs.name = parsed.name
         if (sameArea) {
           store!.save(cs)
           status()
           return void res.json(cs)
         }
-        Object.assign(cs, { minzoom: plan.minzoom, maxzoom: plan.maxzoom, snapZoom: plan.snapZoom, tiles: plan.tiles, bounds: plan.bounds })
+        Object.assign(cs, { minzoom: plan.minzoom, maxzoom: plan.maxzoom, snapZoom: plan.snapZoom, blocks: plan.blocks, bounds: plan.bounds })
         store!.save(cs)
         jobs!.enqueue(cs.id)
         res.json(store!.get(cs.id))

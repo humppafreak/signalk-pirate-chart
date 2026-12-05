@@ -1,4 +1,4 @@
-import type { TileRange } from './grid'
+import type { Block } from './grid'
 
 export type ChartSetState = 'queued' | 'downloading' | 'rendering' | 'ready' | 'error' | 'cancelled'
 
@@ -8,8 +8,8 @@ export interface ChartSet {
   minzoom: number
   maxzoom: number
   snapZoom: number
-  /** The snapped area at snapZoom: the stored truth. */
-  tiles: TileRange
+  /** The chart's area: blocks (tiles at snapZoom), any shape. */
+  blocks: Block[]
   bounds: [number, number, number, number]
   seed: number
   source: { provider: 'openfreemap'; tileUrl?: string }
@@ -27,7 +27,7 @@ export interface CreateChartSetRequest {
   name: string
   minzoom: number
   maxzoom: number
-  tiles: TileRange
+  blocks: Block[]
 }
 
 export const NOT_FOR_NAVIGATION = 'Decorative chart. Not for navigation.'

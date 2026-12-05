@@ -1,18 +1,23 @@
-// World map where the user drags a rectangle; it snaps outward to the tile grid
-// at snapZoom (shared/grid.ts), with the grid drawn and a live tile budget.
+// World map with the snapZoom grid drawn: the chart's area is the set of grid
+// squares (blocks) the user picks, any shape. Clicking a square toggles it;
+// "Select area" adds every square a dragged rectangle touches. The budget and
+// coverage come from shared/grid.ts, the same code the server checks with.
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   MAX_SOURCE_TILES,
   MAX_ZOOM,
   MIN_ZOOM,
-  planFromRect,
-  rectInside,
+  blocksAtZoom,
+  blocksInRect,
+  normalizeBlocks,
+  planFromBlocks,
   snapZoomFor,
   tileXToLon,
   tileYToLat,
   lonToTileX,
   latToTileY,
+  type Block,
   type ChartPlan,
   type LonLatRect
 } from '../../src/shared/grid'
@@ -20,6 +25,11 @@ import {
 const DEFAULT_MIN = 9
 const DEFAULT_MAX = 13
 const MAX_GRID_LINES = 160
+/** Squares smaller than this on screen are too small to click. */
+const MIN_BLOCK_PX = 8
+const TILE_PX = 256
+/** The browser clicks at the end of a Select area drag; that click must not toggle a square. */
+const CLICK_AFTER_DRAW_MS = 400
 
 export interface SelectorResult {
   name: string
@@ -31,6 +41,7 @@ export interface SelectorStart {
   name: string
   minzoom: number
   maxzoom: number
+  blocks: Block[]
   bounds: [number, number, number, number]
 }
 
@@ -46,10 +57,11 @@ export function openSelector(
         <label>Name <input id="sel-name" maxlength="60" placeholder="e.g. Florida Keys" /></label>
         <label>From zoom <select id="sel-min"></select></label>
         <label>to <select id="sel-max"></select></label>
-        <button id="sel-draw" class="primary">Draw area</button>
+        <button id="sel-draw" class="toggle" aria-pressed="false">Select area</button>
+        <button id="sel-clear">Clear all</button>
       </div>
       <div id="sel-map"></div>
-      <p id="sel-hint" class="hint">Pan and zoom to your cruising ground, press <b>Draw area</b>, then drag a rectangle.</p>
+      <p id="sel-hint" class="hint"></p>
       <div id="sel-budget" class="budget" hidden>
         <div class="bar"><div id="sel-bar"></div></div>
         <p id="sel-budget-text"></p>
@@ -79,9 +91,9 @@ export function openSelector(
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map)
 
+  const renderer = L.canvas()
   const grid = L.layerGroup().addTo(map)
-  let drawn: LonLatRect | undefined = editing ? rectInside(editing.bounds) : undefined
-  let snappedLayer: L.Rectangle | undefined
+  const squares = L.layerGroup().addTo(map)
   let dragLayer: L.Rectangle | undefined
   let plan: ChartPlan | undefined
 
@@ -92,66 +104,129 @@ export function openSelector(
     return [min, max]
   }
 
+  // The selection, at the current snapZoom; it moves to the new grid when the zoom range changes.
+  let sz = snapZoomFor(...zooms())
+  const selected = new Map<string, Block>()
+  const keyOf = (x: number, y: number): string => `${x},${y}`
+  const setBlocks = (blocks: Block[]): void => {
+    selected.clear()
+    for (const b of blocks) selected.set(keyOf(...b), b)
+  }
+  // A chart saved before areas were blocks has none: it opens empty, zoomed to its old area.
+  if (editing) setBlocks(editing.blocks ?? [])
+
+  const blockPx = (): number => TILE_PX * 2 ** (map.getZoom() - sz)
+
   let drawing = false
-  const hint = (): void => {
-    $('sel-hint').textContent = drawing
-      ? 'Drag a rectangle over the area you want.'
-      : drawn
-        ? `The red rectangle is your chart, snapped to the grid. Draw again to change it${editing ? ' (the dashed outline is its current area)' : ''}.`
-        : 'Pan and zoom to your cruising ground, press Draw area, then drag a rectangle.'
+  let drawEndedAt = 0
+  const hint = (text?: string): void => {
+    $('sel-hint').textContent =
+      text ??
+      (drawing
+        ? 'Drag a rectangle: every square it touches is added. Press Select area again to cancel.'
+        : selected.size
+          ? 'The red squares are your chart. Click a square to add or remove it, or press Select area to add a rectangle of them.'
+          : 'Pan and zoom to your cruising ground. Click grid squares to add them, or press Select area and drag a rectangle to add many at once.')
   }
 
   const drawGrid = (): void => {
     grid.clearLayers()
     hint()
-    const sz = snapZoomFor(...zooms())
     const b = map.getBounds()
     const west = Math.max(-180, b.getWest()), east = Math.min(180, b.getEast())
     const north = Math.min(85, b.getNorth()), south = Math.max(-85, b.getSouth())
     const x0 = Math.floor(lonToTileX(west, sz)), x1 = Math.ceil(lonToTileX(east, sz))
     const y0 = Math.floor(latToTileY(north, sz)), y1 = Math.ceil(latToTileY(south, sz))
-    if (x1 - x0 + y1 - y0 > MAX_GRID_LINES) {
-      $('sel-hint').textContent = `Zoom the map in to see the snapping grid (zoom ${sz} tiles).`
+    if (x1 - x0 + y1 - y0 > MAX_GRID_LINES || blockPx() < MIN_BLOCK_PX) {
+      if (!drawing) hint(`Zoom the map in to see the grid squares (zoom ${sz} tiles).`)
       return
     }
-    const style = { color: '#7a4f22', weight: 1, opacity: 0.45, interactive: false }
+    const style = { color: '#7a4f22', weight: 1, opacity: 0.45, interactive: false, renderer }
     for (let x = x0; x <= x1; x++) L.polyline([[tileYToLat(y0, sz), tileXToLon(x, sz)], [tileYToLat(y1, sz), tileXToLon(x, sz)]], style).addTo(grid)
     for (let y = y0; y <= y1; y++) L.polyline([[tileYToLat(y, sz), tileXToLon(x0, sz)], [tileYToLat(y, sz), tileXToLon(x1, sz)]], style).addTo(grid)
   }
 
+  const drawSquares = (): void => {
+    squares.clearLayers()
+    const style = { color: '#a11d12', weight: 1, fillOpacity: 0.22, interactive: false, renderer }
+    for (const [x, y] of selected.values())
+      L.rectangle([[tileYToLat(y + 1, sz), tileXToLon(x, sz)], [tileYToLat(y, sz), tileXToLon(x + 1, sz)]], style).addTo(squares)
+  }
+
   const refresh = (): void => {
     drawGrid()
+    drawSquares()
     const name = $<HTMLInputElement>('sel-name').value.trim()
-    if (!drawn) {
-      $<HTMLButtonElement>('sel-create').disabled = true
+    const create = $<HTMLButtonElement>('sel-create')
+    if (!selected.size) {
+      plan = undefined
+      $('sel-budget').hidden = true
+      $('sel-cover').textContent = ''
+      create.disabled = true
       return
     }
     const [min, max] = zooms()
-    plan = planFromRect(drawn, min, max)
-    const [w, s, e, n] = plan.bounds
-    const bounds = L.latLngBounds([s, w], [n, e])
-    if (snappedLayer) snappedLayer.setBounds(bounds)
-    else snappedLayer = L.rectangle(bounds, { color: '#a11d12', weight: 2, fillOpacity: 0.12, interactive: false }).addTo(map)
+    plan = planFromBlocks([...selected.values()], min, max)
     const pct = Math.min(100, (plan.sourceTotal / MAX_SOURCE_TILES) * 100)
     $('sel-budget').hidden = false
     $('sel-bar').style.width = `${pct}%`
     $('sel-bar').className = plan.withinBudget ? '' : 'over'
     $('sel-budget-text').textContent = plan.withinBudget
       ? `${plan.sourceTotal.toLocaleString()} of ${MAX_SOURCE_TILES.toLocaleString()} source tiles · ${plan.renderTotal.toLocaleString()} tiles to draw`
-      : `${plan.sourceTotal.toLocaleString()} source tiles: over the ${MAX_SOURCE_TILES.toLocaleString()} limit. Lower the top zoom, shrink the area, or split it into several charts.`
+      : `${plan.sourceTotal.toLocaleString()} source tiles: over the ${MAX_SOURCE_TILES.toLocaleString()} limit. Lower the top zoom, remove some squares, or split the area into several charts.`
     $('sel-cover').textContent =
       plan.snapZoom > plan.minzoom
-        ? `Zooms ${plan.snapZoom}–${plan.maxzoom} cover exactly the red rectangle; zooms ${plan.minzoom}–${plan.snapZoom - 1} also show some of its surroundings.`
-        : `Every zoom covers exactly the red rectangle.`
-    $<HTMLButtonElement>('sel-create').disabled = !plan.withinBudget || !name
+        ? `Zooms ${plan.snapZoom}–${plan.maxzoom} cover exactly the red squares; zooms ${plan.minzoom}–${plan.snapZoom - 1} also show some of their surroundings.`
+        : `Every zoom covers exactly the red squares.`
+    create.disabled = !plan.withinBudget || !name
   }
 
-  // Rectangle drawing with pointer events (mouse and touch).
+  const onZoomRange = (): void => {
+    const next = snapZoomFor(...zooms())
+    if (next !== sz) {
+      setBlocks(blocksAtZoom([...selected.values()], sz, next))
+      sz = next
+    }
+    refresh()
+  }
+
+  // Click (not drag) toggles one square.
+  map.on('click', (ev: L.LeafletMouseEvent) => {
+    if (drawing || Date.now() - drawEndedAt < CLICK_AFTER_DRAW_MS || blockPx() < MIN_BLOCK_PX) return
+    const x = Math.floor(lonToTileX(ev.latlng.lng, sz))
+    const y = Math.floor(latToTileY(ev.latlng.lat, sz))
+    if (x < 0 || y < 0 || x >= 2 ** sz || y >= 2 ** sz) return
+    const k = keyOf(x, y)
+    if (selected.has(k)) selected.delete(k)
+    else selected.set(k, [x, y])
+    refresh()
+  })
+
+  // "Select area": one rectangle, dragged with pointer events (mouse and touch), adds its squares.
   let start: L.LatLng | undefined
   const mapEl = $('sel-map')
   const toLatLng = (ev: PointerEvent): L.LatLng => map.mouseEventToLatLng(ev as unknown as MouseEvent)
-  $('sel-draw').addEventListener('click', () => {
+  const drawBtn = $<HTMLButtonElement>('sel-draw')
+  const endDrawing = (): void => {
+    drawing = false
+    drawEndedAt = Date.now()
+    drawBtn.classList.remove('active')
+    drawBtn.setAttribute('aria-pressed', 'false')
+    start = undefined
+    map.dragging.enable()
+    mapEl.classList.remove('drawing')
+    dragLayer?.remove()
+    dragLayer = undefined
+  }
+  // Pressed while active; pressing it again cancels.
+  drawBtn.addEventListener('click', () => {
+    if (drawing) {
+      endDrawing()
+      return hint()
+    }
     drawing = true
+    drawBtn.classList.add('active')
+    drawBtn.setAttribute('aria-pressed', 'true')
     map.dragging.disable()
     mapEl.classList.add('drawing')
     hint()
@@ -170,9 +245,6 @@ export function openSelector(
   mapEl.addEventListener('pointerup', (ev) => {
     if (!drawing || !start) return
     const end = toLatLng(ev)
-    drawing = false
-    map.dragging.enable()
-    mapEl.classList.remove('drawing')
     const clampLon = (v: number) => Math.max(-180, Math.min(180, v))
     const r: LonLatRect = {
       west: clampLon(Math.min(start.lng, end.lng)),
@@ -180,15 +252,19 @@ export function openSelector(
       south: Math.min(start.lat, end.lat),
       north: Math.max(start.lat, end.lat)
     }
-    start = undefined
+    endDrawing()
     if (r.east - r.west < 1e-6 || r.north - r.south < 1e-6) return hint()
-    drawn = r
+    setBlocks(normalizeBlocks([...selected.values(), ...blocksInRect(r, sz)]))
     refresh()
   })
 
+  $('sel-clear').addEventListener('click', () => {
+    selected.clear()
+    refresh()
+  })
   map.on('moveend zoomend', drawGrid)
-  minSel.addEventListener('change', refresh)
-  maxSel.addEventListener('change', refresh)
+  minSel.addEventListener('change', onZoomRange)
+  maxSel.addEventListener('change', onZoomRange)
   $('sel-name').addEventListener('input', refresh)
   $('sel-cancel').addEventListener('click', () => {
     map.remove()
@@ -209,11 +285,10 @@ export function openSelector(
       btn.disabled = false
     }
   })
+
   if (editing) {
     const [w, s, e, n] = editing.bounds
-    // The chart's current area stays outlined while a new one is drawn.
-    L.rectangle([[s, w], [n, e]], { color: '#3a2412', weight: 1.5, dashArray: '6 4', fill: false, interactive: false }).addTo(map)
     map.fitBounds([[s, w], [n, e]], { padding: [30, 30] })
-    refresh()
-  } else drawGrid()
+  }
+  refresh()
 }

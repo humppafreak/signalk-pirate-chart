@@ -62,7 +62,7 @@ async function showList(): Promise<void> {
     <p class="credit">Map data © OpenMapTiles © OpenStreetMap contributors, via OpenFreeMap.</p>`
   document.getElementById('new')?.addEventListener('click', () => {
     window.clearTimeout(pollTimer)
-    openSelector(app, async ({ name, plan }) => void (await createChartSet(name, plan.minzoom, plan.maxzoom, plan.tiles)), () => void showList())
+    openSelector(app, async ({ name, plan }) => void (await createChartSet(name, plan.minzoom, plan.maxzoom, plan.blocks)), () => void showList())
   })
   document.getElementById('settings')?.addEventListener('click', () => void showSettings())
   for (const b of app.querySelectorAll<HTMLButtonElement>('button[data-act]')) {
@@ -74,9 +74,9 @@ async function showList(): Promise<void> {
         window.clearTimeout(pollTimer)
         openSelector(
           app,
-          async ({ name, plan }) => void (await updateChartSet(id, name, plan.minzoom, plan.maxzoom, plan.tiles)),
+          async ({ name, plan }) => void (await updateChartSet(id, name, plan.minzoom, plan.maxzoom, plan.blocks)),
           () => void showList(),
-          { name: cs.name, minzoom: cs.minzoom, maxzoom: cs.maxzoom, bounds: cs.bounds }
+          { name: cs.name, minzoom: cs.minzoom, maxzoom: cs.maxzoom, blocks: cs.blocks, bounds: cs.bounds }
         )
         return
       }

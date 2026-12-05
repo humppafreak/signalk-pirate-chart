@@ -5,7 +5,7 @@
 import { createCanvas, Path2D, type Canvas, type SKRSContext2D } from '@napi-rs/canvas'
 import { MBTiles } from '../mbtiles'
 import { decodeTile } from '../mvt'
-import type { ChartPlan, TileRange } from '../shared/grid'
+import { planFromBlocks, type Block, type ChartPlan, type TileSet } from '../shared/grid'
 import { PAD_PX, TILE_PX, WEBP_QUALITY } from './constants'
 import { registerFonts } from './fonts'
 import { coastInBox, fullOceanRing, inOcean, oceanRings, type Ring } from './geometry'
@@ -13,9 +13,12 @@ import { collectLabels, drawLabel, placeLabels, type Candidate, type Label } fro
 import { fbm, hash } from './noise'
 import * as S from './sprites'
 
+/** Plain data, so it can be handed to worker threads. */
 export interface RenderSpec {
   sourceFile: string
-  plan: ChartPlan
+  blocks: Block[]
+  minzoom: number
+  maxzoom: number
   seed: number
 }
 
@@ -41,12 +44,14 @@ export class TileRenderer {
   private readonly src: MBTiles
   private readonly geom = new Map<string, Ring[]>()
   private readonly labelCache = new Map<number, Label[]>()
-  private readonly zoomRange = new Map<number, { render: TileRange; source: TileRange }>()
+  private readonly zoomRange = new Map<number, { render: TileSet; source: TileSet }>()
+  private readonly plan: ChartPlan
 
   constructor(private readonly spec: RenderSpec) {
     registerFonts()
     this.src = new MBTiles(spec.sourceFile, { readonly: true })
-    for (const zp of spec.plan.zooms) this.zoomRange.set(zp.z, { render: zp.render, source: zp.source })
+    this.plan = planFromBlocks(spec.blocks, spec.minzoom, spec.maxzoom)
+    for (const zp of this.plan.zooms) this.zoomRange.set(zp.z, { render: zp.render, source: zp.source })
   }
 
   close(): void {
@@ -69,13 +74,10 @@ export class TileRenderer {
   labels(z: number): Label[] {
     let placed = this.labelCache.get(z)
     if (!placed) {
-      const range = this.zoomRange.get(z)!.source
       const cands: Candidate[] = []
-      for (let ty = range.y0; ty <= range.y1; ty++) {
-        for (let tx = range.x0; tx <= range.x1; tx++) {
-          const data = this.src.getVector(z, tx, ty)
-          if (data) collectLabels(decodeTile(data, LABEL_LAYERS), tx, ty, z, this.spec.plan.minzoom, cands)
-        }
+      for (const [tx, ty] of this.zoomRange.get(z)!.source) {
+        const data = this.src.getVector(z, tx, ty)
+        if (data) collectLabels(decodeTile(data, LABEL_LAYERS), tx, ty, z, this.plan.minzoom, cands)
       }
       placed = placeLabels(cands)
       this.labelCache.set(z, placed)
@@ -148,10 +150,9 @@ export class TileRenderer {
 
   /** Rings of every source tile the world-px box touches; undefined if it leaves the source area. */
   private ringsInBox(z: number, x0: number, y0: number, x1: number, y1: number): Ring[] | undefined {
-    const src = this.zoomRange.get(z)!.source
+    if (!allIn(this.zoomRange.get(z)!.source, x0, y0, x1, y1)) return undefined
     const tx0 = Math.floor(x0 / TILE_PX), tx1 = Math.floor(x1 / TILE_PX)
     const ty0 = Math.floor(y0 / TILE_PX), ty1 = Math.floor(y1 / TILE_PX)
-    if (tx0 < src.x0 || tx1 > src.x1 || ty0 < src.y0 || ty1 > src.y1) return undefined
     const out: Ring[] = []
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) out.push(...this.rings(z, tx, ty))
     return out
@@ -164,8 +165,6 @@ export class TileRenderer {
   private drawCompassRoses(ctx: SKRSContext2D, z: number, ox: number, oy: number, W: number, labels: Label[]): void {
     const seed = this.spec.seed
     const render = this.zoomRange.get(z)!.render
-    const rx0 = render.x0 * TILE_PX, rx1 = (render.x1 + 1) * TILE_PX
-    const ry0 = render.y0 * TILE_PX, ry1 = (render.y1 + 1) * TILE_PX
     const C = COMPASS_CELL_PX, c = COMPASS_CLEARANCE
     for (let cy = Math.floor((oy - COMPASS_REACH_PX) / C); cy <= Math.floor((oy + W + COMPASS_REACH_PX) / C); cy++) {
       for (let cx = Math.floor((ox - COMPASS_REACH_PX) / C); cx <= Math.floor((ox + W + COMPASS_REACH_PX) / C); cx++) {
@@ -173,7 +172,8 @@ export class TileRenderer {
         if (hash(cx, cy, 4000 + z, seed) >= COMPASS_CHANCE) continue
         const wx = (cx + 0.15 + 0.7 * hash(cx, cy, 2000 + z, seed)) * C
         const wy = (cy + 0.15 + 0.7 * hash(cx, cy, 3000 + z, seed)) * C
-        if (wx - c < rx0 || wx + c > rx1 || wy - c < ry0 || wy + c > ry1) continue
+        // Whole inside the chart, so no rose is cut off at an edge of its area.
+        if (!allIn(render, wx - c, wy - c, wx + c, wy + c)) continue
         if (labels.some((lb) => wx + c > lb.box[0] && wx - c < lb.box[2] && wy + c > lb.box[1] && wy - c < lb.box[3])) continue
         const near = this.ringsInBox(z, wx - c, wy - c, wx + c, wy + c)
         if (!near || coastInBox(near, wx - c, wy - c, wx + c, wy + c) || !this.isOcean(z, wx, wy)) continue
@@ -195,6 +195,13 @@ export class TileRenderer {
       }
     }
   }
+}
+
+/** True when every tile the world-px box touches is in the set. */
+function allIn(set: TileSet, x0: number, y0: number, x1: number, y1: number): boolean {
+  for (let ty = Math.floor(y0 / TILE_PX); ty <= Math.floor(y1 / TILE_PX); ty++)
+    for (let tx = Math.floor(x0 / TILE_PX); tx <= Math.floor(x1 / TILE_PX); tx++) if (!set.has(tx, ty)) return false
+  return true
 }
 
 interface Paths {

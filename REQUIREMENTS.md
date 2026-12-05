@@ -9,7 +9,7 @@ All four were decided on 2026-12-04; the rest of this document follows them.
 | # | Decision | Decided | Alternative considered |
 |---|---|---|---|
 | D1 | Where land and name data comes from | **DECIDED 2026-12-04: per-area download of OpenFreeMap vector tiles** (§5) | One-time global OSM land-polygon download (~900 MB zip → ~1.4 GB index), as signalk-noaa-sonar-charts does |
-| D2 | What the area rectangle snaps to | **DECIDED 2026-12-04: the tile grid two levels below the maximum zoom** (§4.2) | The grid of the minimum zoom: the edge is identical at every zoom, but snapping is coarse and the budget explodes (Keys 9–13: 5,631 tiles vs 2,767) |
+| D2 | What the area snaps to | **DECIDED 2026-12-04: the tile grid two levels below the maximum zoom** (§4.2); the area is a set of that grid's squares (blocks), not one rectangle | The grid of the minimum zoom: the edge is identical at every zoom, but snapping is coarse and the budget explodes (Keys 9–13: 5,631 tiles vs 2,767) |
 | D3 | How the chart is served | **DECIDED 2026-12-04: the plugin is its own `charts` resource provider** and serves tiles itself (§7) | Write MBTiles into charts-provider-simple's chart folder |
 | D4 | Output tile format | **DECIDED 2026-12-04: WebP, 256 px** (§6.6) | PNG (3× larger), or 512 px tiles (sharper on HiDPI, ~4× render time) |
 
@@ -30,8 +30,8 @@ surface that names it (chart description, attribution, web app) says so.
 ## 2. Scope of v1
 
 In scope:
-- A web app with a world map on which the user draws a rectangle (snapped
-  to the tile grid) and picks a zoom range, with a live tile budget.
+- A web app with a world map on which the user picks the chart's area as grid
+  squares (any shape) and a zoom range, with a live tile budget.
 - Per-area download of source data, rendering to MBTiles in the background,
   and serving the result as a chart.
 - Land, coastline, ripples, parchment, place names (towns, islands) and water
@@ -70,8 +70,8 @@ A chart set is one generated chart:
   "name": "Florida Keys",
   "minzoom": 9, "maxzoom": 13,          // 5 ≤ minzoom ≤ maxzoom ≤ 14
   "snapZoom": 11,                       // max(minzoom, maxzoom − 2)
-  "tiles": { "x0": 555, "y0": 874, "x1": 568, "y1": 881 }, // tile range AT snapZoom (inclusive)
-  "bounds": [-82.4414, 24.2069, -79.9805, 25.4830],         // derived from tiles; [w,s,e,n]
+  "blocks": [[555, 874], [556, 874], …],  // the area: tiles [x, y] AT snapZoom, any shape; sorted, unique
+  "bounds": [-82.4414, 24.2069, -79.9805, 25.4830],         // around every block; [w,s,e,n]
   "seed": 1733352000,                   // decoration RNG seed
   "source": { "provider": "openfreemap", "tileUrl": "https://tiles.openfreemap.org/planet/<version>/{z}/{x}/{y}.pbf" },
   "state": "ready",                     // queued|downloading|rendering|ready|error|cancelled
@@ -82,20 +82,28 @@ A chart set is one generated chart:
 }
 ```
 
-The stored truth is the **tile range at `snapZoom`**; `bounds` is derived.
+The stored truth is the **set of blocks at `snapZoom`**; `bounds` is derived.
+Blocks replaced a single rectangle (Joel, 2026-12-04) so a chart can follow an
+irregular area such as the Florida Keys without paying for the open water and
+mainland in its bounding box.
 
-### 4.2 Snapping (D2)
+### 4.2 Blocks and snapping (D2)
 
-The rectangle snaps **outward** to the tile grid at
-`snapZoom = max(minzoom, maxzoom − 2)`. The UI draws that grid over the map so
-the user sees the steps; changing the zoom range re-snaps.
+The area is a set of **blocks**: tiles of the grid at
+`snapZoom = max(minzoom, maxzoom − 2)`. The UI draws that grid over the map and
+the user picks squares of it. Changing the zoom range moves the selection to
+the new grid: each block splits into its children at a finer `snapZoom`, or
+becomes its parent at a coarser one.
 
-- **Detail levels** (`snapZoom` … `maxzoom`) cover exactly the rectangle: every
-  tile nests inside the snapped area, with no partial tiles.
-- **Overview levels** (`minzoom` … `snapZoom − 1`) use the tiles that cover the
-  rectangle. They are rendered in full (their data is downloaded), so they also
+- **Detail levels** (`snapZoom` … `maxzoom`) cover exactly the blocks: each
+  block's children, with no partial tiles.
+- **Overview levels** (`minzoom` … `snapZoom − 1`) use the parents covering the
+  blocks. They are rendered in full (their data is downloaded), so they also
   show some of the surroundings. Zooming in, the chart's edge settles on the
-  rectangle.
+  blocks.
+- Outside the blocks there are no tiles; Freeboard-SK shows the base map
+  there. Compass roses are placed only where they fit wholly inside the
+  rendered tiles, so none is cut off at an edge of the area.
 
 Why not snap at `minzoom`: a z9 tile is ~0.7° wide, so the snapped area can be
 several times the drawn one, and the detail levels multiply that. For the
@@ -107,18 +115,20 @@ snapping at z11 (~0.18°, about 10 nm) gives 2,767.
 One chart set = one user-started download. Its size is capped by the source's
 offline-download terms (§5.2): **≤ 3,000 source tiles and ≤ 50 MB**.
 
-Source tiles needed = Σ over z = minzoom…maxzoom of `(cols_z + 2) × (rows_z + 2)`
-(the tiles rendered at that zoom plus a one-tile ring, §6.2). Tiles rendered =
-Σ `cols_z × rows_z`, where at a detail level the range is the snapped range
-scaled by `2^(z − snapZoom)`, and at an overview level it is the tiles covering
-the snapped range.
+Source tiles needed = Σ over z = minzoom…maxzoom of the number of distinct
+tiles in the rendered tiles' one-tile rings (the tiles rendered at that zoom
+plus their neighbours, §6.2). Tiles rendered = Σ of the rendered set's size:
+each block's children at a detail level, the covering parents at an overview
+level. For a rectangle of blocks this is `(cols_z + 2) × (rows_z + 2)` and
+`cols_z × rows_z`, as in the table below.
 
 The selector shows both counts live (e.g. "2,739 / 3,000 source tiles · ~7 MB").
-Over budget, Create is disabled with a hint: lower the maximum zoom, shrink the
-area, or split it into several chart sets. The grid math lives in one shared
+Over budget, Create is disabled with a hint: lower the maximum zoom, remove
+some squares, or split the area into several chart sets. The grid math lives in one shared
 module used by the web app and the server; the server re-validates.
 
-Examples for the Florida Keys (−82.4…−80.05, 24.3…25.45), computed:
+Examples for the Florida Keys as one rectangle (−82.4…−80.05, 24.3…25.45),
+computed; picking only the squares along the Keys costs far less:
 
 | Zooms | snapZoom | Source tiles | Rendered |
 |---|---|---|---|
@@ -135,16 +145,20 @@ charts-provider-simple's area pickers.
 - **List view:** chart sets with state, a progress bar while downloading or
   rendering, and actions: Edit, Re-roll, Cancel, Delete (with confirm).
 - **Edit** (Joel, 2026-12-04: grow a chart drawn too small without deleting
-  it): reopens the new-chart view filled in with the chart's name, zooms and
-  area, the current area outlined (dashed) while a new rectangle is drawn.
+  it): reopens the new-chart view with the chart's name, zooms and blocks.
   Hidden while a job runs. A rename alone just saves; a changed area or zoom
   range re-queues the chart. The id (Freeboard-SK's reference) and seed stay,
   so the unchanged part draws the same, and the old chart keeps being served
-  until the new one is swapped in. The selector reopens on
-  `rectInside(bounds)`, which snaps back to the same tiles.
-- **New chart set:** a world map with the `snapZoom` grid drawn; drag a
-  rectangle (snaps per §4.2), name, min/max zoom selectors (defaults 9 / 13),
-  budget meter (§4.3), Create.
+  until the new one is swapped in.
+- **New chart set:** a world map with the `snapZoom` grid drawn, name, min/max
+  zoom selectors (defaults 9 / 13), budget meter (§4.3), Create. Picking the
+  area (Joel, 2026-12-04):
+  - **Click** a grid square to add or remove it. Click-and-drag pans the map.
+  - **Select area** switches the next drag from panning to a selection
+    rectangle; every square it touches is added. Then the map pans again.
+  - **Clear all** removes every square.
+  - Squares can only be clicked when the map is zoomed in far enough to show
+    the grid. The click that ends a Select area drag does not toggle a square.
 - Every view carries the line "Decorative chart. Not for navigation."
 - Works at phone width.
 - Mutating actions need a signed-in user with admin rights (§8). A read-only
@@ -318,7 +332,7 @@ Under `/plugins/signalk-pirate-chart`:
 |---|---|---|---|
 | GET | `/api/chartsets` | read | list |
 | GET | `/api/chartsets/:id` | read | one, with progress |
-| POST | `/api/chartsets` | admin | create (`name`, `minzoom`, `maxzoom`, `tiles`); validates grid + budget; queues |
+| POST | `/api/chartsets` | admin | create (`name`, `minzoom`, `maxzoom`, `blocks`); validates blocks at `snapZoom` + budget; queues |
 | PUT | `/api/chartsets/:id` | admin | edit: same body and checks as create; 409 while a job runs; re-queues when area or zooms change |
 | POST | `/api/chartsets/:id/reroll` | admin | new seed, re-render from cache |
 | POST | `/api/chartsets/:id/retry` | admin | resume download / render after error |

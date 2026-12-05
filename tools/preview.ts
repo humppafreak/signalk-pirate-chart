@@ -13,14 +13,14 @@ async function main(): Promise<void> {
   db.close()
   const plan = planFromTiles(meta.tiles, meta.minzoom, meta.maxzoom)
   const z = Number(zArg)
-  const r = new TileRenderer({ sourceFile: file, plan, seed: Number(seedArg ?? 1) })
-  const range = plan.zooms.find((p) => p.z === z)!.render
+  const r = new TileRenderer({ sourceFile: file, blocks: plan.blocks, minzoom: plan.minzoom, maxzoom: plan.maxzoom, seed: Number(seedArg ?? 1) })
+  const set = plan.zooms.find((p) => p.z === z)!.render
+  const range = set.bbox
   const cols = range.x1 - range.x0 + 1, rows = range.y1 - range.y0 + 1
   const m = createCanvas(cols * 256, rows * 256)
   const t0 = Date.now()
-  for (let y = range.y0; y <= range.y1; y++)
-    for (let x = range.x0; x <= range.x1; x++) m.getContext('2d').drawImage(await loadImage(r.renderTile(z, x, y)), (x - range.x0) * 256, (y - range.y0) * 256)
+  for (const [x, y] of set) m.getContext('2d').drawImage(await loadImage(r.renderTile(z, x, y)), (x - range.x0) * 256, (y - range.y0) * 256)
   writeFileSync(out, m.toBuffer('image/png'))
-  console.log(`${cols * rows} tiles at z${z} in ${Date.now() - t0} ms → ${out}`)
+  console.log(`${set.size} tiles at z${z} in ${Date.now() - t0} ms → ${out}`)
 }
 void main()

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { JobRunner } from '../src/jobs'
 import { MBTiles } from '../src/mbtiles'
-import { planFromTiles } from '../src/shared/grid'
+import { planFromTiles, type TileRange } from '../src/shared/grid'
 import type { ChartSet } from '../src/shared/types'
 import type { Fetch } from '../src/source/openfreemap'
 import { chartSetId, Store } from '../src/store'
@@ -44,7 +44,7 @@ function newChartSet(store: Store, name: string): ChartSet {
     minzoom: 12,
     maxzoom: 12,
     snapZoom: plan.snapZoom,
-    tiles: plan.tiles,
+    blocks: plan.blocks,
     bounds: plan.bounds,
     seed: 42,
     source: { provider: 'openfreemap' },
@@ -85,13 +85,11 @@ test('a chart set downloads, renders on workers, and becomes ready', async () =>
   const p = store.paths(cs.id)
   assert.ok(!existsSync(p.chartTmp))
   const chart = new MBTiles(p.chart, { readonly: true })
-  const { render } = planFromTiles(cs.tiles, 12, 12).zooms[0]
-  for (let y = render.y0; y <= render.y1; y++)
-    for (let x = render.x0; x <= render.x1; x++) {
-      const t = Buffer.from(chart.get(12, x, y)!)
-      assert.equal(t.subarray(0, 4).toString(), 'RIFF')
-      assert.equal(t.subarray(8, 12).toString(), 'WEBP')
-    }
+  for (const [x, y] of planFromTiles(fixtureTiles(), 12, 12).zooms[0].render) {
+    const t = Buffer.from(chart.get(12, x, y)!)
+    assert.equal(t.subarray(0, 4).toString(), 'RIFF')
+    assert.equal(t.subarray(8, 12).toString(), 'WEBP')
+  }
   chart.close()
 
   // A re-roll re-renders from the cache without downloading again.
@@ -113,10 +111,10 @@ test('editing the area downloads only new source tiles and prunes the rest', asy
   let rendered = 0
   const jobs = new JobRunner(store, { userAgent: 'test', workers: 1, fetchImpl: f.impl, log: () => {}, onChange: () => {}, releaseChart: () => rendered++ })
   const cs = newChartSet(store, 'Grow me')
-  const full = cs.tiles
-  const setTiles = (tiles: typeof full): void => {
+  const full: TileRange = fixtureTiles()
+  const setTiles = (tiles: TileRange): void => {
     const plan = planFromTiles(tiles, 12, 12)
-    Object.assign(store.get(cs.id)!, { tiles: plan.tiles, bounds: plan.bounds })
+    Object.assign(store.get(cs.id)!, { blocks: plan.blocks, bounds: plan.bounds })
   }
   const ready = (renders: number) => waitFor(() => store.get(cs.id)!.state === 'ready' && rendered === renders)
   const cached = (): number => sourceCount(store.paths(cs.id).source)

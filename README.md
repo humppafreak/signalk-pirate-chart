@@ -14,17 +14,19 @@ guests can follow where you are and where you're going.
    automatically.
 2. Open it from the server's **Webapps** page (you need to sign in as an
    administrator to create charts).
-3. Press **New pirate chart**, give it a name, choose the zoom range, press
-   **Draw area** and drag a rectangle over the area you want. The rectangle
-   snaps to the tile grid. The meter shows how big the download is; one chart
-   can use up to 3,000 map tiles, so for a big area lower the top zoom or make
-   several charts.
+3. Press **New pirate chart**, give it a name and choose the zoom range. Then
+   pick the area as squares of the grid drawn on the map: click a square to
+   add or remove it, or press **Select area** and drag a rectangle to add many
+   at once (**Clear all** starts over). The area can be any shape, so you can
+   follow a coastline or a chain of islands. The meter shows how big the
+   download is; one chart can use up to 3,000 map tiles, so for a big area
+   lower the top zoom, pick fewer squares, or make several charts.
 4. Press **Create chart**. The plugin downloads the map data and draws the
    chart, which takes a few minutes on a Raspberry Pi.
 5. In Freeboard-SK, open the chart list and switch on your pirate chart.
 
-**Edit** changes a chart's name, zoom range or area: draw a new rectangle
-(the dashed outline shows the current area). Only map data the chart doesn't
+**Edit** changes a chart's name, zoom range or area: add or remove squares as
+when you made it. Only map data the chart doesn't
 already have is downloaded, the part you had looks the same, and the old chart
 stays on screen until the new one is ready.
 
