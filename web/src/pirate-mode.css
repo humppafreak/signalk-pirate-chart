@@ -1,0 +1,96 @@
+/* The Pirate Mode tile: fills its widget cell. A translucent dark card, like
+   the host's widget panel and other widgets, legible over light and dark
+   charts; its opacity follows the host's panel opacity (--card-alpha). */
+:root {
+  color-scheme: dark;
+  --card-alpha: 62%;
+  --fg: #f5f7fa;
+  --on: #ff6b5e;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+}
+
+.tile {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  background: color-mix(in srgb, rgb(16, 28, 40) var(--card-alpha), transparent);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.tile:disabled {
+  cursor: progress;
+}
+
+.flag {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.flag svg {
+  box-sizing: border-box;
+  height: 100%;
+  width: auto;
+  max-height: 64px;
+  padding: 2px;
+  /* The flag is black: a parchment backing keeps it readable on the dark card. */
+  background: #efe3c2;
+  border-radius: 6px;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.state {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.note {
+  font-size: 9px;
+  line-height: 1.1;
+  text-align: center;
+  opacity: 0.8;
+}
+
+.note:empty {
+  display: none;
+}
+
+.tile.on .state {
+  color: var(--on);
+  font-weight: 700;
+}
+
+.tile.off .flag {
+  filter: grayscale(1);
+  opacity: 0.45;
+}

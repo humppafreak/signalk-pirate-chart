@@ -44,6 +44,17 @@ Each chart in the list has these buttons:
 Pirate ships and sea monsters aren't painted into the chart. They come from
 the fantasy symbols below, so they sit on your real AIS targets and waypoints.
 
+## Pirate Mode widget
+
+In Freeboard-SK, add the **Pirate Mode** widget (press and hold an empty
+widget cell, or right-click it, and pick Pirate Mode). One tap shows your
+pirate chart (the topmost one in the chart list) and turns **Use Fantasy
+Symbols** on; another tap hides your pirate charts and turns the symbols off.
+Freeboard-SK only picks up symbol changes when it reloads, so reload it after
+a tap to see the symbols change. Press and hold the widget (or right-click
+it) to move or remove it; that never switches Pirate Mode. Changing the symbols needs an administrator
+sign-in; other users' taps switch only the chart.
+
 ## Fantasy symbols (optional)
 
 Pirate Charts can also make Freeboard-SK's markers piratey. Every symbol is off

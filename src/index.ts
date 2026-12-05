@@ -6,6 +6,8 @@ import { JobRunner } from './jobs'
 import { MBTiles } from './mbtiles'
 import { workerCount } from './render/pool'
 import { isValidBlock, isValidZoomRange, MAX_SOURCE_TILES, planFromBlocks, snapZoomFor, type ChartPlan } from './shared/grid'
+import { chartResourceName } from './shared/pirate-mode'
+import { plotterManifest } from './plotterext'
 import { mergeSettings, servedSymbols, settingsFrom, type PluginSettings } from './shared/settings'
 import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
 import { chartSetId, Store } from './store'
@@ -53,7 +55,7 @@ module.exports = (app: ServerAPI): Plugin => {
 
   const chartResource = (cs: ChartSet): Record<string, unknown> => ({
     identifier: cs.id,
-    name: `${cs.name} (pirate)`,
+    name: chartResourceName(cs),
     description: 'Decorative pirate-style chart. NOT FOR NAVIGATION.',
     type: 'tilelayer',
     format: 'webp',
@@ -84,6 +86,23 @@ module.exports = (app: ServerAPI): Plugin => {
         },
         deleteResource: async () => {
           throw new Error('Pirate charts are managed in the Pirate Charts web app')
+        }
+      }
+    })
+    // The Pirate Mode widget for Freeboard-SK (Plotter Extensions API).
+    app.registerResourceProvider({
+      type: 'plotterExtensions',
+      methods: {
+        listResources: async () => (store ? { [PLUGIN_ID]: plotterManifest(VERSION) } : {}),
+        getResource: async (id: string) => {
+          if (!store || id !== PLUGIN_ID) throw new Error(`No such plotterExtensions resource: ${id}`)
+          return plotterManifest(VERSION)
+        },
+        setResource: async () => {
+          throw new Error('The Pirate Charts extension is read-only')
+        },
+        deleteResource: async () => {
+          throw new Error('The Pirate Charts extension is read-only')
         }
       }
     })

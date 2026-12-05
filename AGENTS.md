@@ -26,7 +26,9 @@ src/
   source/openfreemap.ts  the downloader; enforces the source's terms
   render/             renderer: geometry, noise, sprites, labels, fonts, worker pool
   symbols/            fantasy symbols: catalog (groups, fixed UUIDs) + Symbols API provider
-web/                  web app (plain TS + Leaflet, built by Vite)
+  plotterext.ts       Plotter Extensions manifest (the Pirate Mode widget)
+  shared/pirate-mode.ts  Pirate Mode rules: which host charts are ours, on/off changes
+web/                  web app (plain TS + Leaflet, built by Vite); pirate-mode.html is the widget page
 assets/               app icon, bundled OFL fonts, symbols/*.svg
 test/                 node --test suites; test/fixtures holds real OpenMapTiles data
 tools/                dev tools: make-fixture.ts, preview.ts (render a mosaic)

@@ -30,7 +30,12 @@ export default defineConfig(({ command }) => ({
   root: 'web',
   base: command === 'build' ? '/signalk-pirate-chart/' : '/',
   plugins: [copyAppIcon()],
-  build: { outDir: '../public', emptyOutDir: true },
+  build: {
+    outDir: '../public',
+    emptyOutDir: true,
+    // pirate-mode.html is the Freeboard-SK widget (src/plotterext.ts).
+    rollupOptions: { input: { main: resolve(ROOT, 'web/index.html'), 'pirate-mode': resolve(ROOT, 'web/pirate-mode.html') } }
+  },
   server: {
     proxy: {
       '/plugins': { target: SK_URL },

@@ -540,6 +540,52 @@ Reasoning:
 - The configuration page lists every catalog symbol exactly once.
 - Every SVG parses, has a `viewBox`, and its anchor lies inside it.
 
+### 12.5 Pirate Mode widget (Plotter Extensions)
+
+A 1x1 Freeboard-SK widget, **Pirate Mode**, switches the pirate look on and
+off in one tap (Joel, 2026-12-05). The plugin registers a read-only
+`plotterExtensions` resource provider (`src/plotterext.ts`) whose manifest
+requires `widgets` and `charts` (optional `display`); `listResources` returns
+`{}` while the plugin is stopped. The widget page, `web/pirate-mode.html`, is
+built with the web app, so the server's public web app mount serves it at
+`/signalk-pirate-chart/pirate-mode.html` (no extra route). The rules live in
+`src/shared/pirate-mode.ts`:
+
+- **Which charts.** Entries of the host's `chart.list` that are this plugin's
+  drawn charts, matched by chart-set id or by the served name
+  (`<name> (pirate)`), since host ids are opaque. List order is the host's
+  (topmost first).
+- **State.** On while the topmost pirate chart is shown. The widget follows
+  `chart.**` events, so the tile also changes when the user toggles the chart
+  in the host's own chart list.
+- **On:** show the topmost pirate chart and set `useFantasySymbols` to true.
+  **Off:** hide every shown pirate chart (so none is left on screen) and set
+  it to false. With no drawn pirate chart, the tile says "No chart" and a tap
+  changes nothing.
+- **Symbols need a host reload.** Freeboard-SK loads provider symbols only at
+  start-up and sign-in, and the Plotter Extensions API has no way to refresh
+  them, so after changing the setting the tile says "Reload to change
+  symbols". A live refresh is a later Freeboard-SK change (Joel, 2026-12-05).
+- **Admins only for symbols.** The settings `PUT` is admin-only; for other
+  users the tap still switches the chart and the tile says "Symbols: admin
+  only".
+- **Look.** A translucent dark card like the host's widget panel; its opacity
+  follows the host's `display` panel opacity.
+- **Tap vs. press and hold.** The host's press and hold opens the widget's
+  dialog (to move or remove it), and pointer events in the iframe are
+  invisible to the host, so the widget tells the two apart itself
+  (`pressKind`, `GESTURE`): a **tap** is a press released within 500 ms that
+  moved no more than 10 px; a **hold** of 1.5 s opens the dialog
+  (`ui.openConfigPanel`) while the finger is still down and never toggles.
+  A slow press released in between, or a drag, does nothing, so a hold let go
+  too early can't flip Pirate Mode by accident. Right-click opens the dialog
+  too (as on the host's empty cells); Enter/Space on the focused tile is a
+  tap; a touch hold never shows the browser's own menu.
+
+Tests: chart matching (by id, by name, not-yet-drawn sets excluded, host
+order kept), the on/off changes and state, the manifest, and the tap / hold /
+nothing boundaries.
+
 ## 13. Non-goals (v1)
 
 - Placement from Signal K waypoints. **Planned v2:** templates
@@ -576,7 +622,10 @@ Unit (`node --test`):
 
 End-to-end (manual, before each release): on an independent dev server, create
 a small chart set, watch progress, open it in Freeboard-SK at min and max
-zoom, edit (grow the area), re-roll, delete.
+zoom, edit (grow the area), re-roll, delete. Place the Pirate Mode widget and
+tap it off and on: the chart hides and shows and the symbols setting follows;
+untick the chart in the host's chart list and the tile turns off; a press and
+hold opens the widget's dialog without toggling.
 
 ## 15. Assumptions and defaults
 
