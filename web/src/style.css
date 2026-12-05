@@ -190,7 +190,7 @@ select {
   margin: 0 0 12px;
 }
 
-.setting input[type='checkbox'] {
+.setting > input[type='checkbox'] {
   margin-top: 4px;
   width: 18px;
   height: 18px;
@@ -200,6 +200,16 @@ select {
 .setting input[type='number'] {
   width: 4.5em;
   flex: none;
+}
+
+.setting .switch {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Use Fantasy Symbols is off: the per-symbol settings stay editable but read as inactive. */
+.sym-groups.all-off .group {
+  opacity: 0.55;
 }
 
 .group {

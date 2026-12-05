@@ -48,7 +48,9 @@ the fantasy symbols below, so they sit on your real AIS targets and waypoints.
 
 Pirate Charts can also make Freeboard-SK's markers piratey. Every symbol is off
 by default. Turn them on in the web app's **Configuration** page (open Pirate
-Charts from the Webapps page and press **Configuration**). The page shows each
+Charts from the Webapps page and press **Configuration**). **Use Fantasy
+Symbols** at the top turns them all off (or back on) at once, keeping each
+symbol's own setting. Below it the page shows each
 symbol at the size Freeboard-SK draws it, with its own switch, and **Select
 all** / **Clear all** for each group. The **i** button under a symbol opens a
 **Scale** slider: 50 is the normal size, 100 doubles it, 0 halves it. Press

@@ -6,7 +6,7 @@ import { JobRunner } from './jobs'
 import { MBTiles } from './mbtiles'
 import { workerCount } from './render/pool'
 import { isValidBlock, isValidZoomRange, MAX_SOURCE_TILES, planFromBlocks, snapZoomFor, type ChartPlan } from './shared/grid'
-import { mergeSettings, settingsFrom, type PluginSettings } from './shared/settings'
+import { mergeSettings, servedSymbols, settingsFrom, type PluginSettings } from './shared/settings'
 import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
 import { chartSetId, Store } from './store'
 import { SYMBOLS } from './symbols/catalog'
@@ -122,9 +122,10 @@ module.exports = (app: ServerAPI): Plugin => {
 
   // Applies settings to the running plugin. The symbols provider registers the
   // first time a symbol is enabled; disabling them all later leaves it listing nothing.
+  // With Use Fantasy Symbols off, nothing is served whatever the per-symbol switches say.
   const applySettings = (next: PluginSettings): void => {
     settings = next
-    symbols = next.symbols
+    symbols = servedSymbols(next)
     jobs?.setWorkers(workerCount(next.renderWorkers))
     if (activeSymbols(symbols).length) {
       registerSymbols()

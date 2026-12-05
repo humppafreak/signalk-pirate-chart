@@ -358,6 +358,7 @@ re-queued (download resumes; render restarts).
 
 | Key | Default | Meaning |
 |---|---|---|
+| `useFantasySymbols` | `true` | master switch: `false` serves no symbol at all, whatever the per-symbol switches say (Joel, 2026-12-05) |
 | `symbols.<id>.enabled` | `false` | serve this symbol to Freeboard-SK (§12) |
 | `symbols.<id>.scale` | `50` | extra size, 0–100: factor `2^((scale − 50) / 50)`, so 0 = ½, 50 = as drawn, 100 = 2× |
 | `renderWorkers` | `0` (auto) | worker threads for rendering |
@@ -372,6 +373,11 @@ press Configuration (no link needed, Joel 2026-12-04). The page's URL is
   server derives from the catalog (`SYMBOL_GROUPS` and `SYMBOLS` in
   `src/symbols/catalog.ts`). Adding a symbol or a group to the catalog adds it
   to the page with no web app change.
+- A **Use Fantasy Symbols** switch above the groups turns every symbol off at
+  once without touching the per-symbol settings; while it is off the groups
+  stay editable but dimmed, with a note that nothing is served. It defaults on
+  (a missing key reads as on), so 0.9.0 installs keep the symbols they had,
+  and new installs still serve nothing until a symbol is switched on.
 - One box per group, with **Select all** and **Clear all**. In each box, a grid
   cell per symbol: the art at the size Freeboard-SK draws it (catalog size ×
   catalog scale × the scale factor, live as the slider moves), the id of the
@@ -520,6 +526,8 @@ Reasoning:
 
 ### 12.4 Tests
 
+- With `useFantasySymbols` off nothing is served, even switched-on symbols,
+  and each symbol keeps its setting; a missing key reads as on.
 - The provider lists only enabled symbols, keyed by UUID; lookups by uuid, qualified alias and unique bare id work; ambiguous and
   unknown ids fail.
 - Every `fsk:` alias names an id FSK actually overrides (checked against a list

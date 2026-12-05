@@ -7,6 +7,7 @@ import {
   SCALE_MAX,
   SCALE_MIN,
   scaleFactor,
+  USE_FANTASY_SYMBOLS_TEXT,
   type PluginSettings,
   type SymbolGroupInfo,
   type SymbolInfo
@@ -70,7 +71,17 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
       <p class="hint">Switched-on symbols replace Freeboard-SK’s markers on every chart, for every user of this server.
         Each symbol is shown at the size Freeboard-SK draws it. Use <b>i</b> to make one larger or smaller.
         After saving, reload Freeboard-SK to see the change.</p>
-      ${groups.map(groupBox).join('')}
+      <fieldset class="group">
+        <legend>Fantasy symbols</legend>
+        <label class="setting">
+          <span class="switch" title="${esc(USE_FANTASY_SYMBOLS_TEXT.title)}">
+            <input type="checkbox" id="set-useFantasySymbols" aria-label="${esc(USE_FANTASY_SYMBOLS_TEXT.title)}" /><span></span>
+          </span>
+          <span><strong>${esc(USE_FANTASY_SYMBOLS_TEXT.title)}</strong><br /><span class="hint">${esc(USE_FANTASY_SYMBOLS_TEXT.description)}</span>
+            <br /><span class="hint" id="set-allOff" hidden><b>Off:</b> no symbol below is served, even one that is switched on.</span></span>
+        </label>
+      </fieldset>
+      <div class="sym-groups">${groups.map(groupBox).join('')}</div>
       <fieldset class="group">
         <legend>Chart drawing</legend>
         <label class="setting">
@@ -90,6 +101,12 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
   const q = <T extends Element>(sel: string): T => card.querySelector<T>(sel)!
   const msg = q<HTMLParagraphElement>('#set-msg')
   const workers = q<HTMLInputElement>('#set-renderWorkers')
+  const useAll = q<HTMLInputElement>('#set-useFantasySymbols')
+  const showUseAll = (): void => {
+    useAll.checked = draft.useFantasySymbols
+    q('.sym-groups').classList.toggle('all-off', !draft.useFantasySymbols)
+    q<HTMLElement>('#set-allOff').hidden = draft.useFantasySymbols
+  }
   const isDirty = (): boolean => JSON.stringify(draft) !== JSON.stringify(saved)
   const note = (text: string, cls = 'hint'): void => {
     msg.className = cls
@@ -129,6 +146,7 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
 
   for (const id of info.keys()) showSymbol(id)
   workers.value = String(draft.renderWorkers)
+  showUseAll()
   showCounts()
 
   card.addEventListener('input', (e) => {
@@ -136,7 +154,10 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
     if (t.dataset.on) draft.symbols[t.dataset.on].enabled = t.checked
     else if (t.dataset.scale) draft.symbols[t.dataset.scale].scale = Number(t.value)
     else if (t === workers) draft.renderWorkers = Number(workers.value)
-    else return
+    else if (t === useAll) {
+      draft.useFantasySymbols = useAll.checked
+      showUseAll()
+    } else return
     if (t.dataset.on || t.dataset.scale) showSymbol((t.dataset.on ?? t.dataset.scale)!)
     changed()
   })
@@ -174,7 +195,8 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
   })
   q('#set-save').addEventListener('click', async () => {
     if (!workers.checkValidity()) return note(`${RENDER_WORKERS_TEXT.title} must be a whole number from 0 to ${MAX_RENDER_WORKERS}.`, 'error')
-    const symbolsChanged = JSON.stringify(draft.symbols) !== JSON.stringify(saved.symbols)
+    const symbolsChanged =
+      draft.useFantasySymbols !== saved.useFantasySymbols || JSON.stringify(draft.symbols) !== JSON.stringify(saved.symbols)
     note('Saving…')
     try {
       saved = await saveSettings(draft)

@@ -9,6 +9,8 @@ export interface SymbolSetting {
 }
 
 export interface PluginSettings {
+  /** Master switch: when false no symbol is served, whatever its own switch says. */
+  useFantasySymbols: boolean
   renderWorkers: number
   /** One entry per catalog symbol id. */
   symbols: Record<string, SymbolSetting>
@@ -25,11 +27,19 @@ export const RENDER_WORKERS_TEXT = {
   description: 'Worker threads used to draw charts. 0 = automatic (one less than the number of CPU cores, at most 4).'
 } as const
 
+export const USE_FANTASY_SYMBOLS_TEXT = {
+  title: 'Use Fantasy Symbols',
+  description: 'Turn off to stop serving every fantasy symbol at once, keeping each symbol’s own setting for when you turn it back on.'
+} as const
+
 /**
  * The size multiplier for a scale setting. Exponential, so each step looks the
  * same size change: 0 → ½, 50 → 1, 100 → 2.
  */
 export const scaleFactor = (scale: number): number => 2 ** ((scale - SCALE_DEFAULT) / (SCALE_MAX - SCALE_DEFAULT))
+
+/** The symbol settings Freeboard-SK is served: none while Use Fantasy Symbols is off. */
+export const servedSymbols = (s: PluginSettings): Record<string, SymbolSetting> => (s.useFantasySymbols ? s.symbols : {})
 
 const isWorkers = (w: unknown): w is number => Number.isInteger(w) && (w as number) >= 0 && (w as number) <= MAX_RENDER_WORKERS
 const isScale = (s: unknown): s is number => Number.isInteger(s) && (s as number) >= SCALE_MIN && (s as number) <= SCALE_MAX
@@ -50,17 +60,26 @@ export function settingsFrom(options: unknown, symbolIds: readonly string[]): Pl
       scale: isScale(s.scale) ? s.scale : SCALE_DEFAULT
     }
   }
-  return { renderWorkers: isWorkers(o.renderWorkers) ? o.renderWorkers : 0, symbols }
+  return {
+    // On unless saved off: the per-symbol switches (off by default) decide what is served.
+    useFantasySymbols: o.useFantasySymbols !== false,
+    renderWorkers: isWorkers(o.renderWorkers) ? o.renderWorkers : 0,
+    symbols
+  }
 }
 
 /**
- * Apply a partial update from the settings API: `{renderWorkers?, symbols?:
+ * Apply a partial update from the settings API: `{useFantasySymbols?, renderWorkers?, symbols?:
  * {<id>: {enabled?, scale?}}}`. Unknown top-level keys are ignored; an unknown
  * symbol id, a wrong type or an out-of-range value is an error (returned as a string).
  */
 export function mergeSettings(current: PluginSettings, body: unknown): PluginSettings | string {
   if (!isObject(body)) return 'expected a JSON object'
-  const next: PluginSettings = { renderWorkers: current.renderWorkers, symbols: { ...current.symbols } }
+  const next: PluginSettings = { ...current, symbols: { ...current.symbols } }
+  if ('useFantasySymbols' in body) {
+    if (typeof body.useFantasySymbols !== 'boolean') return 'useFantasySymbols must be true or false'
+    next.useFantasySymbols = body.useFantasySymbols
+  }
   if ('renderWorkers' in body) {
     if (!isWorkers(body.renderWorkers)) return `renderWorkers must be a whole number from 0 to ${MAX_RENDER_WORKERS}`
     next.renderWorkers = body.renderWorkers
