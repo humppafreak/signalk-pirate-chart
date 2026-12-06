@@ -3,6 +3,13 @@
 Release notes for each version are on the
 [GitHub Releases page](https://github.com/joelkoz/signalk-pirate-chart/releases).
 
+## 0.11.0
+
+- **Current arrows.** Freeboard-SK's tidal and ocean current overlays draw a
+  pen-stroke arrow with a trailing ripple. Freeboard-SK still colours each
+  arrow by the current's speed. Like the other fantasy symbols, they are off
+  until you switch them on in the Configuration page.
+
 ## 0.10.0
 
 - **Pirate Mode widget** for Freeboard-SK. One tap shows your pirate chart and
