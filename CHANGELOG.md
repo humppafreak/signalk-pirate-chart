@@ -3,7 +3,7 @@
 Release notes for each version are on the
 [GitHub Releases page](https://github.com/joelkoz/signalk-pirate-chart/releases).
 
-## Unreleased
+## 0.12.0
 
 - **New defaults for the fantasy symbols.** Every symbol starts selected and
   **Use Fantasy Symbols** starts off, so turning the switch on (or tapping the
