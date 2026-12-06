@@ -3,7 +3,7 @@
 Release notes for each version are on the
 [GitHub Releases page](https://github.com/joelkoz/signalk-pirate-chart/releases).
 
-## Unreleased
+## 0.13.0
 
 - **Also replaces.** The **i** button under each symbol can now add other
   Freeboard-SK markers for it to replace, e.g. the message in a bottle in place
