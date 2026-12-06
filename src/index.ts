@@ -11,13 +11,13 @@ import { plotterManifest } from './plotterext'
 import { mergeSettings, servedSymbols, settingsFrom, type PluginSettings } from './shared/settings'
 import { ATTRIBUTION, type ChartSet, type CreateChartSetRequest } from './shared/types'
 import { chartSetId, Store } from './store'
-import { SYMBOLS } from './symbols/catalog'
-import { activeSymbols, findSymbol, listSymbols, scaledSvg, SYMBOL_ROUTE, symbolForFile, symbolGroups, symbolsDir, type SymbolSettings } from './symbols/provider'
+import { SETTING_IDS, settingIdOf, SYMBOLS } from './symbols/catalog'
+import { activeSymbols, findSymbol, listSymbols, scaledSvg, servedAliases, SYMBOL_ROUTE, symbolForFile, symbolGroups, symbolsDir, type SymbolSettings } from './symbols/provider'
 
 const PLUGIN_ID = 'signalk-pirate-chart'
 const TILE_ROUTE = `/plugins/${PLUGIN_ID}/charts`
 const ART_ROUTE = `/plugins/${PLUGIN_ID}/api/symbols`
-const SYMBOL_IDS = SYMBOLS.map((d) => d.id)
+const SYMBOL_IDS = SETTING_IDS
 const MAX_NAME_LENGTH = 60
 const TILE_CACHE_SECONDS = 86400
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -114,7 +114,8 @@ module.exports = (app: ServerAPI): Plugin => {
       methods: {
         listResources: async () => listSymbols(symbols, VERSION, startedAt),
         getResource: async (id: string) => {
-          const def = findSymbol(activeSymbols(symbols), id)
+          const active = activeSymbols(symbols)
+          const def = findSymbol(active, id, servedAliases(symbols, active))
           if (!def) throw new Error(`Symbol ${id} not found`)
           return listSymbols(symbols, VERSION, startedAt)[def.uuid]
         },
@@ -135,7 +136,7 @@ module.exports = (app: ServerAPI): Plugin => {
       const def = symbolForFile(activeSymbols(symbols), String(req.params.file))
       if (!def) return void res.sendStatus(404)
       res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': `public, max-age=${SYMBOL_CACHE_SECONDS}` })
-      res.send(scaledSvg(readFileSync(join(symbolsDir(), `${def.id}.svg`), 'utf8'), symbols[def.id].scale))
+      res.send(scaledSvg(readFileSync(join(symbolsDir(), `${def.id}.svg`), 'utf8'), symbols[settingIdOf(def)].scale))
     })
   }
 

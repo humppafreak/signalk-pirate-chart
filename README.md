@@ -66,8 +66,12 @@ off (or back on) at once, keeping each symbol's own setting. Below it the page
 shows each
 symbol at the size Freeboard-SK draws it, with its own switch, and **Select
 all** / **Clear all** for each group. The **i** button under a symbol opens a
-**Scale** slider: 50 is the normal size, 100 doubles it, 0 halves it. Press
-**Save** when you're done.
+**Scale** slider: 50 is the normal size, 100 doubles it, 0 halves it. Below it,
+**Also replaces** lets you use the symbol in place of other Freeboard-SK markers
+too: type a marker id (the box suggests them, e.g. `real-port` for AIS port-hand
+markers, or `anchorage`) and press **Add**. The symbol is drawn there at its own
+size. An id can belong to one symbol only, and it wins over the symbol that
+normally replaces that marker. Press **Save** when you're done.
 
 - **Fantasy route, waypoint and vessel symbols**: a Jolly Roger at the start of
   a route, a big red X at the end, a pointing hand along each leg, your own

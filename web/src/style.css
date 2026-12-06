@@ -374,7 +374,7 @@ button.info.changed {
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
-  width: 160px;
+  width: 220px;
   margin-top: 4px;
   padding: 8px 10px;
   border: 1.5px solid var(--ink);
@@ -403,6 +403,45 @@ button.info.changed {
   border: 0;
   background: none;
   accent-color: var(--ink);
+}
+
+.aliases {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--paper-dark);
+}
+
+.alias-title {
+  font-weight: bold;
+}
+
+.aliases ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aliases li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.aliases li code {
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
+.alias-add {
+  display: flex;
+  gap: 4px;
+}
+
+.alias-add input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
 }
 
 button.link {

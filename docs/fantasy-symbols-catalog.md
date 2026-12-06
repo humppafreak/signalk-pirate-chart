@@ -242,11 +242,14 @@ Size and anchor (facts 5, 10 and 11):
 | `x-marks-the-spot` | A small red X, the size of a waypoint (unlike the big route-end X) | note, waypoint | **Must** |
 | `skull-crossbones` | Skull and crossbones | note, waypoint | **Must** |
 | `sea-serpent` | Coiled serpent, matching the chart's sprite | note, waypoint | **Must** |
+| `sea-serpent2` | Horned serpent with raised coils and foam | waypoint | Included |
 | `kraken` | Tentacles rising from a swirl | note, waypoint | Nice |
 | `jolly-roger` | Black flag on a staff | note, waypoint | Nice |
 | `shipwreck` | A broken hull with a mast askew | note, waypoint | Nice |
 | `treasure-island` | A palm on a sand mound | note, waypoint | Nice |
-| `message-bottle` | A message in a bottle | note | Nice |
+| `sea-turtle` | Swimming turtle and wake | waypoint | Included |
+| `pirate-barrel` | Castaway riding a barrel | waypoint | Included |
+| `message-bottle` | A message in a bottle | note, waypoint | Nice |
 | `whirlpool` | An inked spiral | note, waypoint | Nice |
 | `mermaid` | A mermaid on a rock | note | Nice |
 | `cannon` | A cannon on a carriage | note | Nice |
@@ -287,7 +290,8 @@ Decided:
   `fsk:<id>` alias:
   - Route: `route-start` (Jolly Roger pennant), `route-waypoint` (pointing
     hand), `route-end` (big red X).
-  - Own vessel: `vessel-self` (the captain's ship).
+  - Own vessel: `vessel-self` (the captain's ship), plus `vessel-self-right`,
+    the same ship mirrored (see *Variants* below).
   - AIS: `ais_active` (sloop), `ais_passenger` (treasure galleon), `ais_cargo`
     (merchant fluyt), `ais_tanker` (rum barge), `ais_fishing` (whaler),
     `ais_special` (navy man-o'-war), `ais_highspeed` (oared galley),
@@ -308,7 +312,7 @@ Decided:
 - **Art view rule** (Joel, 2026-12-04): rotated symbols may be plan view or
   three-quarter view, bow at 12 o'clock; never a side profile.
 - **Picker symbols (S4)** (Joel, 2026-12-04): the plugin offers `custom:*` pirate
-  symbols in FSK's waypoint and note pickers (§9): 14 of the 15 proposed, all
+  symbols in FSK's waypoint and note pickers (§9): the turtle, barrel-riding pirate, coiled sea serpent, and the original proposals
   except `compass-rose` (Joel, 2026-12-04). Treasure chest, X marks the spot, skull and
   crossbones, sea serpent, kraken, Jolly Roger, shipwreck, treasure island,
   message in a bottle, whirlpool, mermaid, cannon, doubloons, here be dragons.
@@ -317,5 +321,15 @@ Decided:
   `fsk:` overrides included, carries `pirate:<id>` as its own alias. This
   replaces the `pirate-chart:<id>` alias in the REQUIREMENTS.md §12.1 draft.
 
-**The list is complete:** 19 `fsk:` overrides (the 16 musts, `anchorage` and
-the two current arrows) and 14 picker symbols.
+- **Variants** (Joel, 2026-12-06): the captain's ship is a three-quarter view
+  with the hull along the left edge, so it reads upright only while the bow
+  points into the left half of the screen. Freeboard-SK (SignalK/freeboard-sk#1508)
+  draws `vessel-self-right` instead while the bow points right, and falls back to
+  `vessel-self` otherwise. `vessel-self-right.svg` is the same art mirrored, with
+  the anchor mirrored to match. It is a *variant* in the catalog (`variantOf:
+  'vessel-self'`): it follows `vessel-self`'s switch and scale and has no entry
+  of its own on the configuration page. `vessel-self` stays as it was, so older
+  Freeboard-SK versions keep drawing it.
+
+**The list is complete:** 20 `fsk:` overrides (the 16 musts, `anchorage`, the
+two current arrows and the `vessel-self-right` variant) and 17 picker symbols.

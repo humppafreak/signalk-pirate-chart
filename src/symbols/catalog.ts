@@ -37,6 +37,12 @@ export interface SymbolDef {
   /** Pixels from the SVG's top-left; also the rotation pivot. */
   anchor: [number, number]
   gpxSym?: string
+  /**
+   * Another art for the symbol named here, picked by Freeboard-SK (e.g. which way
+   * the bow points). It shares that symbol's switch and scale and has no entry of
+   * its own on the configuration page.
+   */
+  variantOf?: string
 }
 
 type Partial3 = Omit<SymbolDef, 'override' | 'picker' | 'group' | 'roles' | 'size' | 'scale' | 'anchor'>
@@ -70,8 +76,14 @@ export const SYMBOLS: readonly SymbolDef[] = [
     // The hull runs down the left edge with the sails spread to starboard, so
     // the anchor (position and rotation pivot) sits mid-hull, not mid-image.
     // FSK ignores scale here (it uses the user's vessel icon scale), so the
-    // size is in the SVG itself: 40x92 over a 20x46 viewBox.
-    'fantasy', ['map-marker'], [40, 92], 0.9, [6, 54]),
+    // size is in the SVG itself: 54x78 over a 64x92 viewBox (the
+    // three-masted rig), with the anchor scaled to match.
+    'fantasy', ['map-marker'], [54, 78], 0.9, [8.44, 41.53]),
+  // The same ship mirrored, hull on the right, for when the bow points into the
+  // right half of the screen (Freeboard-SK's vessel-self-right; vessel-self covers
+  // the left half). Drawn with vessel-self's switch and scale.
+  { ...override({ id: 'vessel-self-right', uuid: '62b197d5-c01d-45f6-a007-20d022a2631c', name: "Captain's ship (heading right)", description: 'Your own vessel as the flagship, mirrored for headings to the right of the screen.' },
+    'fantasy', ['map-marker'], [54, 78], 0.9, [45.56, 41.53]), variantOf: 'vessel-self' },
   override({ id: 'waypoint', uuid: 'd875be9f-a606-4658-8458-d233aec74f87', name: 'Dagger (waypoint)', description: 'A dagger stuck in the map marks a waypoint.' },
     'fantasy', ['waypoint'], [24, 24], 1.847, [12, 24]),
   override({ id: 'anchorage', uuid: '32a489b7-b6d3-48bd-bd9d-401bfa3ca1b9', name: "Fisherman's anchor (anchorage)", description: "An old fisherman's anchor marks an anchorage." },
@@ -95,23 +107,34 @@ export const SYMBOLS: readonly SymbolDef[] = [
   picker({ id: 'x-marks-the-spot', uuid: 'b888f402-1dbf-4abe-b757-15dae3832d7e', name: 'X marks the spot', description: 'A small red X.' }, ['note', 'waypoint'], MIDDLE, undefined, 1.089),
   picker({ id: 'skull-crossbones', uuid: 'ff4d46e7-438e-45bf-82a3-bf9db69b344f', name: 'Skull and crossbones', description: 'Danger, or pirates.' }, ['note', 'waypoint'], MIDDLE, 'Skull and Crossbones'),
   picker({ id: 'sea-serpent', uuid: '7ceac949-2648-4ea0-9b7f-4580f8a7a492', name: 'Sea serpent', description: 'Here be serpents.' }, ['note', 'waypoint'], [18.5, 30], undefined, 1.953),
+  picker({ id: 'sea-serpent2', uuid: 'b67dba95-b973-47ca-8d7e-37e6118ef6b7', name: 'Coiled sea serpent', description: 'A horned serpent rising through a line of breaking surf.' }, ['waypoint'], MIDDLE, undefined, 1.953),
   picker({ id: 'kraken', uuid: '33a2f0d5-74bf-4dc8-bd0c-19dddc69354b', name: 'Kraken', description: 'Tentacles rising from the deep.' }, ['note', 'waypoint'], [18.5, 31], undefined, 1.9),
   picker({ id: 'jolly-roger', uuid: 'd024d622-fa01-48ab-bf5b-22e08b9fcc1b', name: 'Jolly Roger', description: 'A pirate flag.' }, ['note', 'waypoint'], [10, 36]),
   picker({ id: 'shipwreck', uuid: '1bf0630f-067b-45b8-83dd-8dc49cdfc156', name: 'Shipwreck', description: 'A broken hull with its mast askew.' }, ['note', 'waypoint'], [18.5, 33], 'Shipwreck', 1.606),
   picker({ id: 'treasure-island', uuid: 'd48560a1-98d6-4199-a0c4-69c57061810d', name: 'Treasure island', description: 'A palm on a sandy island.' }, ['note', 'waypoint'], [18.5, 34]),
-  picker({ id: 'message-bottle', uuid: '682d46ad-c11b-4ca5-86be-73908bcdf6a0', name: 'Message in a bottle', description: 'A message in a bottle.' }, ['note'], MIDDLE),
+  picker({ id: 'message-bottle', uuid: '682d46ad-c11b-4ca5-86be-73908bcdf6a0', name: 'Message in a bottle', description: 'A corked message bottle floating in ripples.' }, ['note', 'waypoint'], MIDDLE, undefined, 1.2),
   picker({ id: 'whirlpool', uuid: '0aa9b3c5-7564-411a-a786-961b478d187d', name: 'Whirlpool', description: 'A swirling whirlpool.' }, ['note', 'waypoint'], MIDDLE),
   picker({ id: 'mermaid', uuid: 'a1e45fd2-2fd1-4267-8ba8-cbb8f75bf730', name: 'Mermaid', description: 'A mermaid on a rock.' }, ['note'], BOTTOM, undefined, 1.698),
   picker({ id: 'cannon', uuid: '92cb6b97-3ef4-4f8c-bb82-2af7bc08eeee', name: 'Cannon', description: 'A cannon on its carriage.' }, ['note'], [18.5, 35]),
   picker({ id: 'doubloons', uuid: '020d9d36-1727-4bc8-8ca1-16e703950774', name: 'Doubloons', description: 'A stack of gold coins.' }, ['note', 'waypoint'], [18.5, 35]),
   picker({ id: 'here-be-dragons', uuid: 'd448fe80-82a0-4fbf-a9f5-6396f01436d8', name: 'Here be dragons', description: 'A dragon over a scroll.' }, ['note'], MIDDLE),
 
-  // Current arrows for the tidal and ocean overlays (the "fantasy" group), last on the page.
+  // Current arrows for the tidal and ocean overlays (the "fantasy" group).
   override({ id: 'tidalCurrentIndicator-arrow', uuid: '92e9c418-eb8e-441e-9567-b40a0721715a', name: 'Tidal current arrow', description: 'A tapered pen stroke showing the direction of the tidal current.' },
     'fantasy', ['map-marker'], [24, 24], 1, [12, 12]),
   override({ id: 'oceanCurrentIndicator-arrow', uuid: 'b7322ad0-3c53-4604-95cb-67fee411c53e', name: 'Ocean current arrow', description: 'A tapered pen stroke showing the direction of the ocean current.' },
-    'fantasy', ['map-marker'], [24, 34], 1, [12, 18.7])
+    'fantasy', ['map-marker'], [24, 34], 1, [12, 18.7]),
+
+  // Additional waypoint symbols, appended in the order introduced.
+  picker({ id: 'sea-turtle', uuid: '28164b4d-964a-4afb-adf5-2ac62766eb35', name: 'Sea turtle', description: 'A swimming turtle leaving a rippled wake.' }, ['waypoint'], MIDDLE, undefined, 1.562),
+  picker({ id: 'pirate-barrel', uuid: 'a8918de1-c9fe-4bb2-80bc-2eac086dc7f5', name: 'Pirate on a barrel', description: 'A castaway in a tricorn clinging to a floating barrel.' }, ['waypoint'], MIDDLE, undefined, 1.562)
 ]
+
+/** The ids that have their own setting (and configuration page entry): every symbol but a variant. */
+export const SETTING_IDS: readonly string[] = SYMBOLS.filter((d) => !d.variantOf).map((d) => d.id)
+
+/** The id whose setting a symbol follows: its own, or the symbol it is a variant of. */
+export const settingIdOf = (def: SymbolDef): string => def.variantOf ?? def.id
 
 /** Every alias of a symbol: its own, plus fsk:/custom: where it applies. */
 export function aliasesOf(def: SymbolDef): string[] {

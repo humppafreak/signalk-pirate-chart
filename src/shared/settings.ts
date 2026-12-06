@@ -6,6 +6,11 @@ export interface SymbolSetting {
   enabled: boolean
   /** Extra size, 0–100: 50 keeps the catalog size, 100 doubles it, 0 halves it. */
   scale: number
+  /**
+   * Extra `namespace:id` aliases the user gave the symbol, e.g. `fsk:real-port` to
+   * draw it in place of that Freeboard-SK marker too, at this symbol's size and anchor.
+   */
+  aliases: string[]
 }
 
 export interface PluginSettings {
@@ -20,7 +25,10 @@ export const MAX_RENDER_WORKERS = 16
 export const SCALE_MIN = 0
 export const SCALE_MAX = 100
 export const SCALE_DEFAULT = 50
-export const DEFAULT_SYMBOL: SymbolSetting = { enabled: true, scale: SCALE_DEFAULT }
+export const DEFAULT_SYMBOL: Readonly<SymbolSetting> = { enabled: true, scale: SCALE_DEFAULT, aliases: [] }
+export const MAX_ALIASES = 20
+/** Namespaces a user alias may not use: this plugin's own, and Freeboard-SK's "force the built-in" prefix. */
+export const RESERVED_ALIAS_NAMESPACES = ['pirate', 'default'] as const
 
 export const RENDER_WORKERS_TEXT = {
   title: 'Render threads',
@@ -41,6 +49,25 @@ export const scaleFactor = (scale: number): number => 2 ** ((scale - SCALE_DEFAU
 /** The symbol settings Freeboard-SK is served: none while Use Fantasy Symbols is off. */
 export const servedSymbols = (s: PluginSettings): Record<string, SymbolSetting> => (s.useFantasySymbols ? s.symbols : {})
 
+/**
+ * Normalise a user-typed alias: trimmed, and a bare id gets the `fsk:` namespace.
+ * Returns the alias, or an error message for a malformed one.
+ */
+export function parseAlias(text: string): { alias: string } | { error: string } {
+  const t = text.trim()
+  const alias = t.includes(':') ? t : `fsk:${t}`
+  const m = /^([a-z][a-z0-9-]*):([A-Za-z0-9][A-Za-z0-9_.-]*)$/.exec(alias)
+  if (!m) return { error: `"${t}" is not an alias: use namespace:id, e.g. fsk:real-port` }
+  if ((RESERVED_ALIAS_NAMESPACES as readonly string[]).includes(m[1])) return { error: `the "${m[1]}:" namespace is reserved` }
+  return { alias }
+}
+
+const isAlias = (a: unknown): a is string => {
+  if (typeof a !== 'string') return false
+  const p = parseAlias(a)
+  return 'alias' in p && p.alias === a
+}
+
 const isWorkers = (w: unknown): w is number => Number.isInteger(w) && (w as number) >= 0 && (w as number) <= MAX_RENDER_WORKERS
 const isScale = (s: unknown): s is number => Number.isInteger(s) && (s as number) >= SCALE_MIN && (s as number) <= SCALE_MAX
 const isObject = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o)
@@ -59,7 +86,8 @@ export function settingsFrom(options: unknown, symbolIds: readonly string[]): Pl
     const s = isObject(saved[id]) ? saved[id] : {}
     symbols[id] = {
       enabled: typeof s.enabled === 'boolean' ? s.enabled : DEFAULT_SYMBOL.enabled,
-      scale: isScale(s.scale) ? s.scale : DEFAULT_SYMBOL.scale
+      scale: isScale(s.scale) ? s.scale : DEFAULT_SYMBOL.scale,
+      aliases: Array.isArray(s.aliases) ? [...new Set(s.aliases.filter(isAlias))].slice(0, MAX_ALIASES) : []
     }
   }
   return {
@@ -73,7 +101,8 @@ export function settingsFrom(options: unknown, symbolIds: readonly string[]): Pl
 
 /**
  * Apply a partial update from the settings API: `{useFantasySymbols?, renderWorkers?, symbols?:
- * {<id>: {enabled?, scale?}}}`. Unknown top-level keys are ignored; an unknown
+ * {<id>: {enabled?, scale?, aliases?}}}`. `aliases` replaces the whole list; an alias may
+ * belong to one symbol only. Unknown top-level keys are ignored; an unknown
  * symbol id, a wrong type or an out-of-range value is an error (returned as a string).
  */
 export function mergeSettings(current: PluginSettings, body: unknown): PluginSettings | string {
@@ -101,7 +130,26 @@ export function mergeSettings(current: PluginSettings, body: unknown): PluginSet
         if (!isScale(patch.scale)) return `symbols.${id}.scale must be a whole number from ${SCALE_MIN} to ${SCALE_MAX}`
         s.scale = patch.scale
       }
+      if ('aliases' in patch) {
+        if (!Array.isArray(patch.aliases)) return `symbols.${id}.aliases must be a list`
+        if (patch.aliases.length > MAX_ALIASES) return `symbols.${id} may have at most ${MAX_ALIASES} aliases`
+        for (const a of patch.aliases) {
+          if (typeof a !== 'string') return `symbols.${id}.aliases must be a list of namespace:id strings`
+          const p = parseAlias(a)
+          if ('error' in p) return `symbols.${id}: ${p.error}`
+          if (p.alias !== a) return `symbols.${id}: "${a}" must be written as ${p.alias}`
+        }
+        s.aliases = [...new Set(patch.aliases as string[])]
+      }
       next.symbols[id] = s
+    }
+  }
+  const owner = new Map<string, string>()
+  for (const [id, s] of Object.entries(next.symbols)) {
+    for (const a of s.aliases) {
+      const other = owner.get(a)
+      if (other) return `alias ${a} is on both ${other} and ${id}: an alias can belong to one symbol only`
+      owner.set(a, id)
     }
   }
   return next

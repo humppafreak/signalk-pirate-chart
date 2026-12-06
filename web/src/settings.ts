@@ -1,7 +1,10 @@
 // Configuration page: every plugin setting, built from the symbol catalog the
 // server sends, so a new symbol appears here with no change to this file.
+import { FSK_OVERRIDE_GROUPS } from '../../src/shared/fsk-ids'
 import {
+  MAX_ALIASES,
   MAX_RENDER_WORKERS,
+  parseAlias,
   RENDER_WORKERS_TEXT,
   SCALE_DEFAULT,
   SCALE_MAX,
@@ -29,13 +32,21 @@ function symbolCell(s: SymbolInfo): string {
         <label class="switch" title="Serve this symbol to Freeboard-SK">
           <input type="checkbox" data-on="${id}" aria-label="Serve ${esc(s.name)}" /><span></span>
         </label>
-        <button type="button" class="info" data-info="${id}" aria-label="Scale ${esc(s.name)}" aria-expanded="false">i</button>
+        <button type="button" class="info" data-info="${id}" aria-label="Scale and aliases of ${esc(s.name)}" aria-expanded="false">i</button>
       </div>
       <div class="sym-pop" data-pop="${id}" hidden>
         <label>Scale <output data-out="${id}"></output>
           <input type="range" min="${SCALE_MIN}" max="${SCALE_MAX}" step="1" data-scale="${id}" />
         </label>
         <button type="button" class="link" data-reset="${id}">Reset to ${SCALE_DEFAULT}</button>
+        <div class="aliases">
+          <span class="alias-title" title="Draw this symbol in place of these Freeboard-SK markers too, at this size and anchor">Also replaces</span>
+          <ul data-aliases="${id}"></ul>
+          <div class="alias-add">
+            <input type="text" list="fsk-ids" data-alias-input="${id}" placeholder="e.g. real-port" aria-label="Alias to add to ${esc(s.name)}" />
+            <button type="button" data-alias-add="${id}">Add</button>
+          </div>
+        </div>
       </div>
     </div>`
 }
@@ -82,6 +93,7 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
         </label>
       </fieldset>
       <div class="sym-groups">${groups.map(groupBox).join('')}</div>
+      <datalist id="fsk-ids">${FSK_OVERRIDE_GROUPS.flatMap((g) => g.ids.map((i) => `<option value="fsk:${esc(i)}" label="${esc(g.title)}"></option>`)).join('')}</datalist>
       <fieldset class="group">
         <legend>Chart drawing</legend>
         <label class="setting">
@@ -124,7 +136,26 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
     q<HTMLInputElement>(`[data-on="${id}"]`).checked = s.enabled
     q<HTMLInputElement>(`[data-scale="${id}"]`).value = String(s.scale)
     q(`[data-out="${id}"]`).textContent = String(s.scale)
-    q(`[data-info="${id}"]`).classList.toggle('changed', s.scale !== SCALE_DEFAULT)
+    q(`[data-info="${id}"]`).classList.toggle('changed', s.scale !== SCALE_DEFAULT || s.aliases.length > 0)
+    q(`[data-aliases="${id}"]`).innerHTML = s.aliases.length
+      ? s.aliases.map((a) => `<li><code>${esc(a)}</code><button type="button" class="link" data-alias-remove="${id}" data-alias="${esc(a)}" aria-label="Remove ${esc(a)}">×</button></li>`).join('')
+      : '<li class="hint">none</li>'
+  }
+  /** Add the alias typed for a symbol, or say why it can't be added. */
+  const addAlias = (id: string): void => {
+    const input = q<HTMLInputElement>(`[data-alias-input="${id}"]`)
+    if (!input.value.trim()) return
+    const p = parseAlias(input.value)
+    if ('error' in p) return note(p.error, 'error')
+    const s = draft.symbols[id]
+    if (s.aliases.includes(p.alias)) return note(`${info.get(id)!.name} already has ${p.alias}.`, 'error')
+    const other = Object.entries(draft.symbols).find(([, o]) => o.aliases.includes(p.alias))
+    if (other) return note(`${p.alias} is already on ${info.get(other[0])?.name ?? other[0]}: remove it there first.`, 'error')
+    if (s.aliases.length >= MAX_ALIASES) return note(`A symbol can have at most ${MAX_ALIASES} aliases.`, 'error')
+    s.aliases.push(p.alias)
+    input.value = ''
+    showSymbol(id)
+    changed()
   }
   const showCounts = (): void => {
     for (const g of groups) {
@@ -172,6 +203,13 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
       }
       changed()
     }
+    if (t.dataset.aliasAdd) return addAlias(t.dataset.aliasAdd)
+    if (t.dataset.aliasRemove) {
+      const s = draft.symbols[t.dataset.aliasRemove]
+      s.aliases = s.aliases.filter((a) => a !== t.dataset.alias)
+      showSymbol(t.dataset.aliasRemove)
+      return changed()
+    }
     if (t.dataset.info) {
       const id = t.dataset.info
       const pop = q<HTMLElement>(`[data-pop="${id}"]`)
@@ -186,6 +224,14 @@ export async function openSettings(root: HTMLElement, done: () => void): Promise
       closePops()
       if (t.dataset.all) setGroup(t.dataset.all, true)
       else if (t.dataset.none) setGroup(t.dataset.none, false)
+    }
+  })
+
+  card.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLInputElement
+    if (e.key === 'Enter' && t.dataset.aliasInput) {
+      e.preventDefault()
+      addAlias(t.dataset.aliasInput)
     }
   })
 

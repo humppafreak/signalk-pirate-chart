@@ -3,24 +3,25 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadImage } from '@napi-rs/canvas'
-import { aliasesOf, SYMBOL_GROUPS, SYMBOLS, type SymbolDef } from '../src/symbols/catalog'
-import { activeSymbols, AmbiguousSymbolError, findSymbol, listSymbols, scaledSvg, symbolForFile, symbolGroups, symbolsDir, type SymbolSettings } from '../src/symbols/provider'
+import { aliasesOf, SETTING_IDS, SYMBOL_GROUPS, SYMBOLS, type SymbolDef } from '../src/symbols/catalog'
+import { activeSymbols, AmbiguousSymbolError, findSymbol, listSymbols, scaledSvg, servedAliases, symbolForFile, symbolGroups, symbolsDir, type SymbolSettings } from '../src/symbols/provider'
 
 // The built-in ids Freeboard-SK lets a provider override that this plugin
 // replaces (docs/fantasy-symbols-catalog.md §11).
 const FSK_OVERRIDE_IDS = new Set([
   'tidalCurrentIndicator-arrow', 'oceanCurrentIndicator-arrow',
-  'route-start', 'route-waypoint', 'route-end', 'vessel-self', 'waypoint', 'anchorage',
+  'route-start', 'route-waypoint', 'route-end', 'vessel-self', 'vessel-self-right', 'waypoint', 'anchorage',
   'ais_active', 'ais_passenger', 'ais_cargo', 'ais_tanker', 'ais_fishing', 'ais_special',
   'ais_highspeed', 'ais_other', 'ais_inactive', 'ais_buddy', 'ais_self'
 ])
 const only = (pred: (d: SymbolDef) => boolean, scale = 50): SymbolSettings =>
-  Object.fromEntries(SYMBOLS.map((d) => [d.id, { enabled: pred(d), scale }]))
+  Object.fromEntries(SYMBOLS.map((d) => [d.id, { enabled: pred(d), scale, aliases: [] as string[] }]))
 const ALL = only(() => true)
 
-test('the catalog has the agreed 19 overrides and 14 picker symbols', () => {
-  assert.equal(SYMBOLS.filter((d) => d.override).length, 19)
-  assert.equal(SYMBOLS.filter((d) => d.picker).length, 14)
+test('the catalog has the agreed 20 overrides (one a variant) and 17 picker symbols', () => {
+  assert.equal(SYMBOLS.filter((d) => d.override).length, 20)
+  assert.deepEqual(SYMBOLS.filter((d) => d.variantOf).map((d) => [d.id, d.variantOf]), [['vessel-self-right', 'vessel-self']])
+  assert.equal(SYMBOLS.filter((d) => d.picker).length, 17)
   assert.equal(SYMBOLS.filter((d) => d.group === 'ais').length, 11)
   assert.ok(SYMBOLS.every((d) => d.override !== d.picker))
 })
@@ -45,14 +46,25 @@ test('only enabled symbols are served, one by one', () => {
   assert.equal(activeSymbols({}).length, 0)
   assert.equal(activeSymbols(only(() => false)).length, 0)
   assert.deepEqual(activeSymbols(only((d) => d.id === 'kraken' || d.id === 'ais_cargo')).map((d) => d.id), ['ais_cargo', 'kraken'])
-  assert.equal(activeSymbols(ALL).length, 33)
+  assert.equal(activeSymbols(ALL).length, 37)
+})
+
+test('a variant follows its symbol\'s switch and scale', () => {
+  const self = (enabled: boolean, scale: number): SymbolSettings => ({ 'vessel-self': { enabled, scale, aliases: [] } })
+  assert.deepEqual(activeSymbols(self(true, 50)).map((d) => d.id), ['vessel-self', 'vessel-self-right'])
+  assert.deepEqual(activeSymbols(self(false, 50)), [])
+  const list = Object.values(listSymbols(self(true, 100), '1.2.3', 't'))
+  const right = list.find((r) => String(r.url).includes('vessel-self-right'))!
+  assert.match(String(right.url), /&s=100$/, 'drawn at vessel-self\'s scale')
+  assert.deepEqual(right.anchor, [91.12, 83.06], 'its anchor grows with it')
+  assert.ok(!SETTING_IDS.includes('vessel-self-right'))
 })
 
 test('every symbol belongs to a group, and the page lists each once in catalog order', () => {
   const ids = new Set<string>(SYMBOL_GROUPS.map((g) => g.id))
   assert.ok(SYMBOLS.every((d) => ids.has(d.group)))
   const groups = symbolGroups((id) => `/art/${id}.svg`)
-  assert.deepEqual(groups.flatMap((g) => g.symbols.map((s) => s.id)).sort(), SYMBOLS.map((d) => d.id).sort())
+  assert.deepEqual(groups.flatMap((g) => g.symbols.map((s) => s.id)).sort(), [...SETTING_IDS].sort(), 'variants have no entry of their own')
   const end = groups[0].symbols.find((s) => s.id === 'route-end')!
   assert.deepEqual([end.replaces, end.url, end.width, end.height], ['route-end', '/art/route-end.svg', 60.236, 60.236])
   assert.equal(groups[0].symbols.find((s) => s.id === 'kraken')!.replaces, null)
@@ -118,4 +130,23 @@ test('every SVG exists, decodes at its declared size, and holds its anchor', asy
     assert.ok(d.anchor[0] >= 0 && d.anchor[0] <= d.size[0] && d.anchor[1] >= 0 && d.anchor[1] <= d.size[1], `${file} anchor`)
   }
   assert.deepEqual([...files], [], 'SVGs with no catalog entry')
+})
+
+test('user aliases are published on their symbol and win over a catalog alias', () => {
+  const s = only((d) => ['message-bottle', 'anchorage', 'vessel-self', 'kraken'].includes(d.id))
+  s['message-bottle'].aliases = ['fsk:real-port', 'fsk:anchorage']
+  s['vessel-self'].aliases = ['fsk:ais_buddy']
+  const list = listSymbols(s, '1.2.3', 't')
+  const alias = (id: string): string[] => list[SYMBOLS.find((d) => d.id === id)!.uuid].alias as string[]
+  assert.deepEqual(alias('message-bottle'), ['pirate:message-bottle', 'custom:pirate-message-bottle', 'fsk:real-port', 'fsk:anchorage'])
+  assert.deepEqual(alias('anchorage'), ['pirate:anchorage'], 'the anchor gives fsk:anchorage up to the bottle')
+  assert.deepEqual(alias('vessel-self'), ['pirate:vessel-self', 'fsk:vessel-self', 'fsk:ais_buddy'], 'vessel-self may have aliases too')
+  assert.deepEqual(alias('vessel-self-right'), ['pirate:vessel-self-right', 'fsk:vessel-self-right'], 'not its variant')
+  const served = activeSymbols(s)
+  assert.equal(findSymbol(served, 'fsk:real-port', servedAliases(s, served))?.id, 'message-bottle')
+  assert.equal(findSymbol(served, 'fsk:anchorage', servedAliases(s, served))?.id, 'message-bottle')
+  s['message-bottle'].enabled = false
+  const off = listSymbols(s, '1.2.3', 't')
+  assert.ok(!Object.values(off).some((r) => (r.alias as string[]).includes('fsk:real-port')), 'a switched-off symbol serves no alias')
+  assert.deepEqual(off[SYMBOLS.find((d) => d.id === 'anchorage')!.uuid].alias, ['pirate:anchorage', 'fsk:anchorage'], 'and takes none away')
 })

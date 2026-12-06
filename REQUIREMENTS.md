@@ -360,6 +360,7 @@ re-queued (download resumes; render restarts).
 |---|---|---|
 | `useFantasySymbols` | `false` | master switch: `false` serves no symbol at all, whatever the per-symbol switches say (Joel, 2026-12-05; default off since 2026-12-06) |
 | `symbols.<id>.enabled` | `true` | serve this symbol to Freeboard-SK while the master switch is on (§12); default on since 2026-12-06 |
+| `symbols.<id>.aliases` | `[]` | extra `namespace:id` aliases the user gave the symbol (e.g. `fsk:real-port`), published with it while it is served (Joel, 2026-12-06) |
 | `symbols.<id>.scale` | `50` | extra size, 0–100: factor `2^((scale − 50) / 50)`, so 0 = ½, 50 = as drawn, 100 = 2× |
 | `renderWorkers` | `0` (auto) | worker threads for rendering |
 
@@ -387,7 +388,20 @@ press Configuration (no link needed, Joel 2026-12-04). The page's URL is
   catalog scale × the scale factor, live as the slider moves), the id of the
   built-in it replaces (or the symbol's own id with a "new" tag for picker
   symbols), a switch, and an **i** button that opens a **Scale** slider
-  (0–100, default 50).
+  (0–100, default 50) and an **Also replaces** alias list.
+- **User aliases** (Joel, 2026-12-06), as Chart Symbol Manager does: a symbol
+  can carry extra `namespace:id` aliases, so one piece of art also replaces
+  other Freeboard-SK markers (e.g. the message in a bottle as `fsk:real-port`).
+  Any symbol may have them, `vessel-self` included; a variant has none of its
+  own. A bare id typed by the user gets `fsk:`; the `pirate:` and `default:`
+  namespaces are reserved. An alias belongs to one symbol only (the server
+  refuses a save that breaks this), at most 20 per symbol. The editor suggests
+  Freeboard-SK's overridable ids (`src/shared/fsk-ids.ts`) but accepts any
+  well-formed alias. Aliases share the symbol's size, anchor and rotation.
+  While the symbol is served, a user alias **wins** over the same alias in the
+  catalog: the catalog symbol is published without it (Freeboard-SK keeps the
+  first symbol it sees for an alias, so two claims would be a coin toss). A
+  switched-off symbol publishes, and takes, no alias.
 - Edits are a draft until **Save**. Save writes the whole settings object with
   `app.savePluginOptions` and applies it at once (no plugin restart): the
   provider lists and serves the new set, and a new thread count applies from
@@ -450,9 +464,9 @@ Reasoning:
     only the `custom` namespace, and the `pirate-` prefix keeps them clear of a
     user's own `custom:` symbols (e.g. from Symbol Manager).
 - **What ships** (Joel, 2026-12-04; details in the catalog §9 and §11):
-  19 overrides (tidal and ocean current arrows, 3 route markers, own vessel,
-  11 AIS classes, the generic `waypoint`, and `anchorage` as the one POI
-  exception) and 14 picker symbols.
+  20 overrides (tidal and ocean current arrows, 3 route markers, own vessel
+  and its mirrored `vessel-self-right` variant, 11 AIS classes, the generic
+  `waypoint`, and `anchorage` as the one POI exception) and 17 picker symbols.
   `ais_other` is a kraken.
 - **Which group:** AIS overrides belong to "AIS targets as pirate ships".
   Everything else (current arrows, route markers, own vessel, `waypoint`,
@@ -502,7 +516,11 @@ Reasoning:
   above and astern, hull and sails in perspective) or a plan view, as long
   as it points straight up at heading 0. A side profile (bow at 3 or 9
   o'clock) is not allowed: rotated, it points the wrong way and turns upside
-  down.
+  down. A three-quarter view that isn't symmetric still turns upside down for
+  half the headings; the own vessel solves that with a mirrored
+  `vessel-self-right` variant that Freeboard-SK draws while the bow points
+  right (SignalK/freeboard-sk#1508). A variant shares its symbol's switch and
+  scale and has no configuration page entry.
 - **Keep what the built-in tells the skipper.** Ship classes stay distinguishable
   from each other, inactive targets still look inactive, and the focused target
   (`ais_self`) still stands out. Heading must be obvious at a glance.

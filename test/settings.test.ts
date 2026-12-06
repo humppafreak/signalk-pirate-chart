@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mergeSettings, scaleFactor, servedSymbols, settingsFrom, type PluginSettings } from '../src/shared/settings'
+import { mergeSettings, parseAlias, scaleFactor, servedSymbols, settingsFrom, type PluginSettings } from '../src/shared/settings'
 
 const IDS = ['route-end', 'kraken']
-const OFF = { enabled: false, scale: 50 }
-const ON = { enabled: true, scale: 50 }
+const OFF = { enabled: false, scale: 50, aliases: [] }
+const ON = { enabled: true, scale: 50, aliases: [] }
 
 test('saved options fall back to defaults, one entry per catalog id', () => {
   const defaults = { useFantasySymbols: false, renderWorkers: 0, symbols: { 'route-end': ON, kraken: ON } }
@@ -12,23 +12,23 @@ test('saved options fall back to defaults, one entry per catalog id', () => {
   assert.deepEqual(settingsFrom({ renderWorkers: -2, symbols: [] }, IDS), defaults)
   assert.deepEqual(settingsFrom({ useFantasySymbols: false, renderWorkers: 2.5, symbols: { kraken: { enabled: 'yes', scale: 101 } } }, IDS), defaults)
   assert.deepEqual(
-    settingsFrom({ useFantasySymbols: true, renderWorkers: 3, symbols: { kraken: { enabled: false, scale: 80 }, gone: { enabled: true, scale: 50 } } }, IDS),
-    { useFantasySymbols: true, renderWorkers: 3, symbols: { 'route-end': ON, kraken: { enabled: false, scale: 80 } } },
+    settingsFrom({ useFantasySymbols: true, renderWorkers: 3, symbols: { kraken: { enabled: false, scale: 80, aliases: [] }, gone: { enabled: true, scale: 50, aliases: [] } } }, IDS),
+    { useFantasySymbols: true, renderWorkers: 3, symbols: { 'route-end': ON, kraken: { enabled: false, scale: 80, aliases: [] } } },
     'a symbol the saved settings do not name yet (a new one) starts on'
   )
 })
 
 test('a partial update changes only what it names', () => {
-  const cur: PluginSettings = { useFantasySymbols: true, renderWorkers: 2, symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 70 } } }
+  const cur: PluginSettings = { useFantasySymbols: true, renderWorkers: 2, symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 70, aliases: [] } } }
   assert.deepEqual(mergeSettings(cur, { symbols: { 'route-end': { enabled: true } } }), {
     useFantasySymbols: true,
     renderWorkers: 2,
-    symbols: { 'route-end': { enabled: true, scale: 50 }, kraken: { enabled: true, scale: 70 } }
+    symbols: { 'route-end': { enabled: true, scale: 50, aliases: [] }, kraken: { enabled: true, scale: 70, aliases: [] } }
   })
   assert.deepEqual(mergeSettings(cur, { symbols: { kraken: { scale: 0 } }, renderWorkers: 0, extra: 'ignored' }), {
     useFantasySymbols: true,
     renderWorkers: 0,
-    symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 0 } }
+    symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 0, aliases: [] } }
   })
   assert.deepEqual(mergeSettings(cur, {}), cur)
   assert.equal(cur.symbols.kraken.scale, 70, 'the current settings are not mutated')
@@ -58,11 +58,11 @@ test('scale 0, 50 and 100 mean half, the same and double', () => {
 test('Use Fantasy Symbols is off unless saved on, and off serves no symbol at all', () => {
   assert.equal(settingsFrom({}, IDS).useFantasySymbols, false, 'a new install serves nothing')
   assert.equal(settingsFrom({ useFantasySymbols: 'no' }, IDS).useFantasySymbols, false)
-  const v090 = settingsFrom({ renderWorkers: 0, symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 80 } } }, IDS)
+  const v090 = settingsFrom({ renderWorkers: 0, symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 80, aliases: [] } } }, IDS)
   assert.equal(v090.useFantasySymbols, true, 'settings saved before the switch existed keep their symbols')
-  assert.deepEqual(servedSymbols(v090), { 'route-end': OFF, kraken: { enabled: true, scale: 80 } })
+  assert.deepEqual(servedSymbols(v090), { 'route-end': OFF, kraken: { enabled: true, scale: 80, aliases: [] } })
   assert.deepEqual(servedSymbols(settingsFrom({}, IDS)), {})
-  const on = settingsFrom({ useFantasySymbols: true, symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 80 } } }, IDS)
+  const on = settingsFrom({ useFantasySymbols: true, symbols: { 'route-end': OFF, kraken: { enabled: true, scale: 80, aliases: [] } } }, IDS)
   assert.deepEqual(servedSymbols(on), on.symbols)
   const off = mergeSettings(on, { useFantasySymbols: false }) as PluginSettings
   assert.equal(off.useFantasySymbols, false)
@@ -70,4 +70,31 @@ test('Use Fantasy Symbols is off unless saved on, and off serves no symbol at al
   assert.deepEqual(off.symbols, on.symbols, 'each symbol keeps its own setting')
   assert.equal(settingsFrom(off, IDS).useFantasySymbols, false, 'off survives a save and reload')
   assert.deepEqual(servedSymbols(mergeSettings(off, { useFantasySymbols: true }) as PluginSettings), on.symbols)
+})
+
+test('aliases: a bare id gets fsk:, reserved namespaces and malformed text are refused', () => {
+  assert.deepEqual(parseAlias(' real-port '), { alias: 'fsk:real-port' })
+  assert.deepEqual(parseAlias('binnacle:marina'), { alias: 'binnacle:marina' })
+  for (const bad of ['pirate:kraken', 'default:marina', 'fsk:', 'two words', 'Fsk:x', 'a:b:c']) assert.ok('error' in parseAlias(bad), bad)
+})
+
+test('aliases are saved per symbol, replace the list, and belong to one symbol only', () => {
+  const cur = settingsFrom({}, IDS)
+  const next = mergeSettings(cur, { symbols: { kraken: { aliases: ['fsk:real-port', 'fsk:virtual-port', 'fsk:real-port'] } } }) as PluginSettings
+  assert.deepEqual(next.symbols.kraken.aliases, ['fsk:real-port', 'fsk:virtual-port'], 'duplicates dropped')
+  assert.deepEqual((mergeSettings(next, { symbols: { kraken: { aliases: [] } } }) as PluginSettings).symbols.kraken.aliases, [])
+  assert.match(String(mergeSettings(next, { symbols: { 'route-end': { aliases: ['fsk:real-port'] } } })), /one symbol only/)
+  assert.deepEqual(
+    (mergeSettings(next, { symbols: { kraken: { aliases: [] }, 'route-end': { aliases: ['fsk:real-port'] } } }) as PluginSettings).symbols['route-end'].aliases,
+    ['fsk:real-port'],
+    'moving an alias in one save is fine'
+  )
+  for (const aliases of ['fsk:x', [1], ['real-port'], ['pirate:kraken'], Array.from({ length: 21 }, (_, i) => `fsk:a${i}`)]) {
+    assert.equal(typeof mergeSettings(cur, { symbols: { kraken: { aliases } } }), 'string', JSON.stringify(aliases))
+  }
+  assert.deepEqual(
+    settingsFrom({ symbols: { kraken: { aliases: ['fsk:real-port', 'bad alias', 7, 'fsk:real-port'] } } }, IDS).symbols.kraken.aliases,
+    ['fsk:real-port'],
+    'saved junk is dropped on load'
+  )
 })

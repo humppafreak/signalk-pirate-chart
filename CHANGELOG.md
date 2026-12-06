@@ -3,6 +3,16 @@
 Release notes for each version are on the
 [GitHub Releases page](https://github.com/joelkoz/signalk-pirate-chart/releases).
 
+## Unreleased
+
+- **Also replaces.** The **i** button under each symbol can now add other
+  Freeboard-SK markers for it to replace, e.g. the message in a bottle in place
+  of AIS port-hand markers.
+- **Your ship stays upright.** A mirrored captain's ship is drawn while your
+  bow points to the right of the screen, so the ship is never upside down. Needs
+  a Freeboard-SK version with SignalK/freeboard-sk#1508; older versions keep
+  drawing the original ship.
+
 ## 0.12.0
 
 - **New defaults for the fantasy symbols.** Every symbol starts selected and
