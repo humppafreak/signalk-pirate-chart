@@ -20,7 +20,7 @@ export const MAX_RENDER_WORKERS = 16
 export const SCALE_MIN = 0
 export const SCALE_MAX = 100
 export const SCALE_DEFAULT = 50
-export const DEFAULT_SYMBOL: SymbolSetting = { enabled: false, scale: SCALE_DEFAULT }
+export const DEFAULT_SYMBOL: SymbolSetting = { enabled: true, scale: SCALE_DEFAULT }
 
 export const RENDER_WORKERS_TEXT = {
   title: 'Render threads',
@@ -48,6 +48,8 @@ const isObject = (o: unknown): o is Record<string, unknown> => typeof o === 'obj
 /**
  * Saved plugin options, with an entry for every symbol id and defaults for
  * anything missing or malformed. Entries for ids no longer in the catalog are dropped.
+ * Defaults: every symbol switched on, with Use Fantasy Symbols off, so a new
+ * install serves nothing until the master switch (or Pirate Mode) turns it on.
  */
 export function settingsFrom(options: unknown, symbolIds: readonly string[]): PluginSettings {
   const o = isObject(options) ? options : {}
@@ -56,13 +58,14 @@ export function settingsFrom(options: unknown, symbolIds: readonly string[]): Pl
   for (const id of symbolIds) {
     const s = isObject(saved[id]) ? saved[id] : {}
     symbols[id] = {
-      enabled: s.enabled === true,
-      scale: isScale(s.scale) ? s.scale : SCALE_DEFAULT
+      enabled: typeof s.enabled === 'boolean' ? s.enabled : DEFAULT_SYMBOL.enabled,
+      scale: isScale(s.scale) ? s.scale : DEFAULT_SYMBOL.scale
     }
   }
   return {
-    // On unless saved off: the per-symbol switches (off by default) decide what is served.
-    useFantasySymbols: o.useFantasySymbols !== false,
+    // Off unless saved on. Settings saved by 0.9.0 (symbols, but no master
+    // switch) read as on, so those installs keep serving what they chose.
+    useFantasySymbols: typeof o.useFantasySymbols === 'boolean' ? o.useFantasySymbols : isObject(o.symbols),
     renderWorkers: isWorkers(o.renderWorkers) ? o.renderWorkers : 0,
     symbols
   }

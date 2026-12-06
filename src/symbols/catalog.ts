@@ -58,11 +58,7 @@ const picker = (s: Partial3, roles: string[], anchor: [number, number], gpxSym?:
   ({ ...s, group: 'fantasy', override: false, picker: true, roles, size: PICKER.size, scale, anchor, ...(gpxSym ? { gpxSym } : {}) })
 
 export const SYMBOLS: readonly SymbolDef[] = [
-  // Current arrows, route markers, own vessel, waypoint and anchorage (the "fantasy" group).
-  override({ id: 'tidalCurrentIndicator-arrow', uuid: '92e9c418-eb8e-441e-9567-b40a0721715a', name: 'Tidal current arrow', description: 'A tapered pen stroke showing the direction of the tidal current.' },
-    'fantasy', ['map-marker'], [24, 24], 1, [12, 12]),
-  override({ id: 'oceanCurrentIndicator-arrow', uuid: 'b7322ad0-3c53-4604-95cb-67fee411c53e', name: 'Ocean current arrow', description: 'A tapered pen stroke showing the direction of the ocean current.' },
-    'fantasy', ['map-marker'], [24, 34], 1, [12, 18.7]),
+  // Route markers, own vessel, waypoint and anchorage (the "fantasy" group).
   override({ id: 'route-start', uuid: '4b9cd47a-39a2-4149-8f77-496e06db7ba3', name: 'Jolly Roger (route start)', description: 'A Jolly Roger on a staff marks the start of a route.' },
     'fantasy', ['map-marker'], ROUTE.size, 0.781, [7, 37]),
   override({ id: 'route-waypoint', uuid: '9a52c44e-29c5-40bd-b240-e7d4171a2f17', name: 'Pointing hand (route point)', description: 'An old-map pointing hand along each leg of a route.' },
@@ -108,7 +104,13 @@ export const SYMBOLS: readonly SymbolDef[] = [
   picker({ id: 'mermaid', uuid: 'a1e45fd2-2fd1-4267-8ba8-cbb8f75bf730', name: 'Mermaid', description: 'A mermaid on a rock.' }, ['note'], BOTTOM, undefined, 1.698),
   picker({ id: 'cannon', uuid: '92cb6b97-3ef4-4f8c-bb82-2af7bc08eeee', name: 'Cannon', description: 'A cannon on its carriage.' }, ['note'], [18.5, 35]),
   picker({ id: 'doubloons', uuid: '020d9d36-1727-4bc8-8ca1-16e703950774', name: 'Doubloons', description: 'A stack of gold coins.' }, ['note', 'waypoint'], [18.5, 35]),
-  picker({ id: 'here-be-dragons', uuid: 'd448fe80-82a0-4fbf-a9f5-6396f01436d8', name: 'Here be dragons', description: 'A dragon over a scroll.' }, ['note'], MIDDLE)
+  picker({ id: 'here-be-dragons', uuid: 'd448fe80-82a0-4fbf-a9f5-6396f01436d8', name: 'Here be dragons', description: 'A dragon over a scroll.' }, ['note'], MIDDLE),
+
+  // Current arrows for the tidal and ocean overlays (the "fantasy" group), last on the page.
+  override({ id: 'tidalCurrentIndicator-arrow', uuid: '92e9c418-eb8e-441e-9567-b40a0721715a', name: 'Tidal current arrow', description: 'A tapered pen stroke showing the direction of the tidal current.' },
+    'fantasy', ['map-marker'], [24, 24], 1, [12, 12]),
+  override({ id: 'oceanCurrentIndicator-arrow', uuid: 'b7322ad0-3c53-4604-95cb-67fee411c53e', name: 'Ocean current arrow', description: 'A tapered pen stroke showing the direction of the ocean current.' },
+    'fantasy', ['map-marker'], [24, 34], 1, [12, 18.7])
 ]
 
 /** Every alias of a symbol: its own, plus fsk:/custom: where it applies. */

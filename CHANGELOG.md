@@ -3,6 +3,13 @@
 Release notes for each version are on the
 [GitHub Releases page](https://github.com/joelkoz/signalk-pirate-chart/releases).
 
+## Unreleased
+
+- **New defaults for the fantasy symbols.** Every symbol starts selected and
+  **Use Fantasy Symbols** starts off, so turning the switch on (or tapping the
+  Pirate Mode widget) gives the full pirate set. Saved settings are kept.
+- The current arrows are now last on the Configuration page.
+
 ## 0.11.0
 
 - **Current arrows.** Freeboard-SK's tidal and ocean current overlays draw a

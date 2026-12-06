@@ -57,11 +57,13 @@ sign-in; other users' taps switch only the chart.
 
 ## Fantasy symbols (optional)
 
-Pirate Charts can also make Freeboard-SK's markers piratey. Every symbol is off
-by default. Turn them on in the web app's **Configuration** page (open Pirate
-Charts from the Webapps page and press **Configuration**). **Use Fantasy
-Symbols** at the top turns them all off (or back on) at once, keeping each
-symbol's own setting. Below it the page shows each
+Pirate Charts can also make Freeboard-SK's markers piratey. They are off until
+you turn on **Use Fantasy Symbols**, either with the Pirate Mode widget or at
+the top of the web app's **Configuration** page (open Pirate Charts from the
+Webapps page and press **Configuration**). Every symbol is selected to start
+with, so turning it on gives you the full pirate set. The switch turns them all
+off (or back on) at once, keeping each symbol's own setting. Below it the page
+shows each
 symbol at the size Freeboard-SK draws it, with its own switch, and **Select
 all** / **Clear all** for each group. The **i** button under a symbol opens a
 **Scale** slider: 50 is the normal size, 100 doubles it, 0 halves it. Press

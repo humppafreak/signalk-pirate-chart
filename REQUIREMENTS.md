@@ -358,8 +358,8 @@ re-queued (download resumes; render restarts).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `useFantasySymbols` | `true` | master switch: `false` serves no symbol at all, whatever the per-symbol switches say (Joel, 2026-12-05) |
-| `symbols.<id>.enabled` | `false` | serve this symbol to Freeboard-SK (§12) |
+| `useFantasySymbols` | `false` | master switch: `false` serves no symbol at all, whatever the per-symbol switches say (Joel, 2026-12-05; default off since 2026-12-06) |
+| `symbols.<id>.enabled` | `true` | serve this symbol to Freeboard-SK while the master switch is on (§12); default on since 2026-12-06 |
 | `symbols.<id>.scale` | `50` | extra size, 0–100: factor `2^((scale − 50) / 50)`, so 0 = ½, 50 = as drawn, 100 = 2× |
 | `renderWorkers` | `0` (auto) | worker threads for rendering |
 
@@ -375,9 +375,13 @@ press Configuration (no link needed, Joel 2026-12-04). The page's URL is
   to the page with no web app change.
 - A **Use Fantasy Symbols** switch above the groups turns every symbol off at
   once without touching the per-symbol settings; while it is off the groups
-  stay editable but dimmed, with a note that nothing is served. It defaults on
-  (a missing key reads as on), so 0.9.0 installs keep the symbols they had,
-  and new installs still serve nothing until a symbol is switched on.
+  stay editable but dimmed, with a note that nothing is served.
+- **Defaults** (Joel, 2026-12-06): every symbol is selected and Use Fantasy
+  Symbols is off, so a new install serves nothing until the master switch (or
+  the Pirate Mode widget, §12.5) turns the whole set on. A symbol the saved
+  settings don't name yet, such as one added in a later release, starts
+  selected. Settings saved by 0.9.0 have symbols but no master key; they read
+  as on, so those installs keep serving what they chose.
 - One box per group, with **Select all** and **Clear all**. In each box, a grid
   cell per symbol: the art at the size Freeboard-SK draws it (catalog size ×
   catalog scale × the scale factor, live as the slider moves), the id of the
@@ -411,7 +415,7 @@ press Configuration (no link needed, Joel 2026-12-04). The page's URL is
 
 | # | Decision | Recommendation | Alternative |
 |---|---|---|---|
-| S1 | How the option is exposed | **DECIDED 2026-12-04, then refined the same day: per-symbol switches, all off by default**, in two groups: "Fantasy route, waypoint and vessel symbols" and "AIS targets as pirate ships" (§10). It started as one switch per group. | One switch for everything |
+| S1 | How the option is exposed | **DECIDED 2026-12-04, then refined the same day: per-symbol switches, all off by default** (since 2026-12-06: all selected, behind a master switch that is off by default, §10), in two groups: "Fantasy route, waypoint and vessel symbols" and "AIS targets as pirate ships" (§10). It started as one switch per group. | One switch for everything |
 | S2 | Where symbol SVGs are served | **DECIDED 2026-12-04: a public route outside `/plugins`** (`/signalk/pirate-chart/symbols/<file>.svg`), as Symbol Manager does | `/plugins/...` with `router.access('readonly')`, like the tiles |
 | S3 | Vessel size (barque vs sloop by length) | **DECIDED 2026-12-04: by AIS class only; no FSK issue** | Size-aware AIS overrides via an FSK change |
 | S4 | Picker symbols | **DECIDED 2026-12-04: also offer picker symbols** (aliased `custom:pirate-<id>`) in FSK's waypoint and note pickers | Overrides only |
