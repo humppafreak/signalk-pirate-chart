@@ -446,12 +446,14 @@ Reasoning:
     only the `custom` namespace, and the `pirate-` prefix keeps them clear of a
     user's own `custom:` symbols (e.g. from Symbol Manager).
 - **What ships** (Joel, 2026-12-04; details in the catalog §9 and §11):
-  17 overrides (3 route markers, own vessel, 11 AIS classes, the generic
-  `waypoint`, and `anchorage` as the one POI exception) and 14 picker symbols.
+  19 overrides (tidal and ocean current arrows, 3 route markers, own vessel,
+  11 AIS classes, the generic `waypoint`, and `anchorage` as the one POI
+  exception) and 14 picker symbols.
   `ais_other` is a kraken.
 - **Which group:** AIS overrides belong to "AIS targets as pirate ships".
-  Everything else (route markers, own vessel, `waypoint`, `anchorage`, and the
-  picker symbols) belongs to "Fantasy route, waypoint and vessel symbols".
+  Everything else (current arrows, route markers, own vessel, `waypoint`,
+  `anchorage`, and the picker symbols) belongs to "Fantasy route, waypoint and
+  vessel symbols".
   `waypoint` and `anchorage` restyle the user's real waypoints and notes.
 - Disabling a symbol removes it. A waypoint or note that a user gave a
   `custom:pirate-*` icon then falls back to FSK's default marker until that

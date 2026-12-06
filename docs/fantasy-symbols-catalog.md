@@ -176,8 +176,8 @@ aton and basestation are the same canvas with anchor `[23,49]`.
 | id | When / how drawn | Fantasy design | Priority |
 |---|---|---|---|
 | `windIndicator-arrow` | Wind indicator set to *Arrow*, on the weather overlay and on meteo stations. Rotates to where the wind flows. Built-in 28×42, scale 0.78, anchor at the centre (the override uses its own scale and anchor). Not tinted. | **Fletched arrow** in ink with feathers at the tail. (A puffing "wind-head" doesn't show direction, so no.) | Nice |
-| `oceanCurrentIndicator-arrow` | Ocean-current overlay. FSK sets the scale (0.65–1.15) and **tints** it blue→red by speed. Built-in 24×34. | **Curling wave arrow**: white fill, black ink outline. | Skip: tinted art gains little. |
-| `tidalCurrentIndicator-arrow` | Tidal overlay. FSK sets the scale assuming a **24×24** canvas and **tints** it green/yellow/red. | Same as ocean, on a 24×24 canvas. | Skip |
+| `oceanCurrentIndicator-arrow` | Ocean-current overlay. FSK sets the scale (0.65–1.15) and **tints** it blue→red by speed. Built-in 24×34. | Tapered single pen stroke, white fill for FSK tinting and dark ink outline. | Included. |
+| `tidalCurrentIndicator-arrow` | Tidal overlay. FSK sets the scale assuming a **24×24** canvas and **tints** it green/yellow/red. | Same pen stroke on a 24×24 canvas. | Included. |
 
 ## 8. POI icons (notes, and waypoints in the Waypoints category)
 
@@ -297,6 +297,9 @@ Decided:
 - **Anchorage override** (Joel, 2026-12-04): `fsk:anchorage` ships (old
   fisherman's anchor, §8). It restyles every note and waypoint that uses the
   anchorage icon, on every chart.
+- **Current arrows** (Joel, 2026-12-06): `oceanCurrentIndicator-arrow` and
+  `tidalCurrentIndicator-arrow` ship as a pen-stroke arrow with a white fill,
+  so FSK still tints them by speed (§7).
 - **No other optional overrides** (Joel, 2026-12-04): none of the other AtoN,
   weather or POI ids in §6–§8 ship. They carry real navigation meaning or restyle the
   user's own notes and waypoints on every chart.
@@ -314,5 +317,5 @@ Decided:
   `fsk:` overrides included, carries `pirate:<id>` as its own alias. This
   replaces the `pirate-chart:<id>` alias in the REQUIREMENTS.md §12.1 draft.
 
-**The list is complete:** 17 `fsk:` overrides (the 16 musts plus `anchorage`)
-and 14 picker symbols.
+**The list is complete:** 19 `fsk:` overrides (the 16 musts, `anchorage` and
+the two current arrows) and 14 picker symbols.

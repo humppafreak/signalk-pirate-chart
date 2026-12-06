@@ -9,6 +9,7 @@ import { activeSymbols, AmbiguousSymbolError, findSymbol, listSymbols, scaledSvg
 // The built-in ids Freeboard-SK lets a provider override that this plugin
 // replaces (docs/fantasy-symbols-catalog.md §11).
 const FSK_OVERRIDE_IDS = new Set([
+  'tidalCurrentIndicator-arrow', 'oceanCurrentIndicator-arrow',
   'route-start', 'route-waypoint', 'route-end', 'vessel-self', 'waypoint', 'anchorage',
   'ais_active', 'ais_passenger', 'ais_cargo', 'ais_tanker', 'ais_fishing', 'ais_special',
   'ais_highspeed', 'ais_other', 'ais_inactive', 'ais_buddy', 'ais_self'
@@ -17,8 +18,8 @@ const only = (pred: (d: SymbolDef) => boolean, scale = 50): SymbolSettings =>
   Object.fromEntries(SYMBOLS.map((d) => [d.id, { enabled: pred(d), scale }]))
 const ALL = only(() => true)
 
-test('the catalog has the agreed 17 overrides and 14 picker symbols', () => {
-  assert.equal(SYMBOLS.filter((d) => d.override).length, 17)
+test('the catalog has the agreed 19 overrides and 14 picker symbols', () => {
+  assert.equal(SYMBOLS.filter((d) => d.override).length, 19)
   assert.equal(SYMBOLS.filter((d) => d.picker).length, 14)
   assert.equal(SYMBOLS.filter((d) => d.group === 'ais').length, 11)
   assert.ok(SYMBOLS.every((d) => d.override !== d.picker))
@@ -44,7 +45,7 @@ test('only enabled symbols are served, one by one', () => {
   assert.equal(activeSymbols({}).length, 0)
   assert.equal(activeSymbols(only(() => false)).length, 0)
   assert.deepEqual(activeSymbols(only((d) => d.id === 'kraken' || d.id === 'ais_cargo')).map((d) => d.id), ['ais_cargo', 'kraken'])
-  assert.equal(activeSymbols(ALL).length, 31)
+  assert.equal(activeSymbols(ALL).length, 33)
 })
 
 test('every symbol belongs to a group, and the page lists each once in catalog order', () => {
@@ -77,7 +78,7 @@ test('resources are keyed by uuid with a server-relative SVG url', () => {
   for (const [key, r] of Object.entries(list)) {
     assert.equal(r.uuid, key)
     assert.equal(r.mediaType, 'image/svg+xml')
-    assert.match(String(r.url), /^\/signalk\/pirate-chart\/symbols\/[a-z0-9_-]+\.svg\?v=1\.2\.3$/)
+    assert.match(String(r.url), /^\/signalk\/pirate-chart\/symbols\/[a-zA-Z0-9_-]+\.svg\?v=1\.2\.3$/)
     assert.ok(Array.isArray(r.anchor))
   }
   assert.equal(list['ff4d46e7-438e-45bf-82a3-bf9db69b344f'].gpxSym, 'Skull and Crossbones')

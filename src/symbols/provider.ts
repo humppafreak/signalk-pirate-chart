@@ -86,8 +86,7 @@ export function findSymbol(defs: readonly SymbolDef[], ref: string): SymbolDef |
 
 /** The symbol among `defs` that a request for "<id>.svg" names, if any. */
 export function symbolForFile(defs: readonly SymbolDef[], file: string): SymbolDef | undefined {
-  const m = /^([a-z0-9_-]+)\.svg$/.exec(file)
-  return m ? defs.find((d) => d.id === m[1]) : undefined
+  return defs.find((d) => file === d.id + '.svg')
 }
 
 let dirCache: string | undefined

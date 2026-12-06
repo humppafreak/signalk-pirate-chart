@@ -70,9 +70,9 @@ all** / **Clear all** for each group. The **i** button under a symbol opens a
 - **Fantasy route, waypoint and vessel symbols**: a Jolly Roger at the start of
   a route, a big red X at the end, a pointing hand along each leg, your own
   boat as the captain's ship, a dagger for plain waypoints and an old anchor
-  for anchorages. It also adds pirate symbols (treasure chest, skull and
-  crossbones, sea serpent, kraken, shipwreck and more) to Freeboard-SK's
-  waypoint and note icon pickers.
+  for anchorages. Pen-stroke arrows show the tidal and ocean currents. It also
+  adds pirate symbols (treasure chest, skull and crossbones, sea serpent,
+  kraken, shipwreck and more) to Freeboard-SK's waypoint and note icon pickers.
 - **AIS targets as pirate ships**: every AIS target becomes a ship chosen
   by its vessel type: sloops, treasure galleons, merchant fluyts, rum barges,
   whalers, navy men-o'-war, oared galleys, and a kraken for "other". Ships with
