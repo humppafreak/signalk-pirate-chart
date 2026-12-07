@@ -31,7 +31,7 @@ src/
 web/                  web app (plain TS + Leaflet, built by Vite); pirate-mode.html is the widget page
 assets/               app icon, bundled OFL fonts, symbols/*.svg
 test/                 node --test suites; test/fixtures holds real OpenMapTiles data
-tools/                dev tools: make-fixture.ts, preview.ts (render a mosaic)
+tools/                dev tools: make-fixture.ts, preview.ts (render a mosaic), symbol-sheet.ts
 public/, plugin/      build output (gitignored)
 ```
 
@@ -44,6 +44,9 @@ public/, plugin/      build output (gitignored)
   (default `http://localhost:3000`).
 - Preview a render without a server: `npx tsc -p tsconfig.test.json && node
   .test-build/tools/preview.js test/fixtures/big-pine-z12.mbtiles 12 out.png`.
+- Symbol sheet (a wide PNG of every fantasy symbol, for release posts):
+  `npm run symbol-sheet [-- out.png]`, default `symbol-sheet.png` (gitignored).
+  It is built from the catalog; a new symbol group needs a panel in the tool.
 - Run in a server: link the checkout into the server's `node_modules` and
   restart it. The plugin is enabled by default.
 

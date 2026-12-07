@@ -12,7 +12,8 @@
     "clean": "rm -rf plugin public .test-build",
     "test": "npm run build:server && npm run typecheck:web && tsc -p tsconfig.test.json && node --test \".test-build/test/*.test.js\"",
     "prepare": "npm run build 1>&2",
-    "prepublishOnly": "npm test 1>&2"
+    "prepublishOnly": "npm test 1>&2",
+    "symbol-sheet": "tsc -p tsconfig.test.json && node .test-build/tools/symbol-sheet.js"
   },
   "keywords": [
     "signalk-node-server-plugin",

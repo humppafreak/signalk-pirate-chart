@@ -6,3 +6,6 @@ plugin/
 public/
 .test-build/
 .vite/
+
+# Dev tool output (npm run symbol-sheet)
+symbol-sheet.png
